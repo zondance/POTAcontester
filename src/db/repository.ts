@@ -76,6 +76,18 @@ function buildLiveDemoWaContest(): ContestDefinition {
 
 export const dexieLogRepository: LogRepository = {
   async ensureInitialized() {
+    // Clean up legacy duplicate ID from v0.1 ("wa-salmon-run-2026" -> "wa-salmon-run")
+    const legacyWa = await db.contests.get('wa-salmon-run-2026');
+    if (legacyWa) {
+      await db.contests.delete('wa-salmon-run-2026');
+      const allSessions = await db.sessions.toArray();
+      for (const s of allSessions) {
+        if (s.contestId === 'wa-salmon-run-2026') {
+          await db.sessions.put({ ...s, contestId: WA_SALMON_RUN.id });
+        }
+      }
+    }
+
     // Seed any bundled contests that don't yet exist in IndexedDB (preserving user edits/imports)
     for (const bundled of BUNDLED_CONTESTS) {
       const exists = await db.contests.get(bundled.id);

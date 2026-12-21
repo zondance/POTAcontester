@@ -69,7 +69,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
 
   const currentYear = new Date().getUTCFullYear();
   const [scheduleYear, setScheduleYear] = useState<number>(currentYear);
-  const [upcomingTab, setUpcomingTab] = useState<'MAJOR' | 'STATE_QSO_PARTY' | 'ALL'>('MAJOR');
+  const [builtInOnly, setBuiltInOnly] = useState(false);
   const [upcomingSearch, setUpcomingSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const contestFileRef = useRef<HTMLInputElement>(null);
@@ -80,15 +80,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
     const feed = datesManifest?.upcomingFeed ?? [];
     const q = upcomingSearch.trim().toLowerCase();
     return feed
-      .filter((ev) => {
-        if (upcomingTab === 'MAJOR') {
-          return ev.category === 'MAJOR' || Boolean(ev.matchedContestId);
-        }
-        if (upcomingTab === 'STATE_QSO_PARTY') {
-          return ev.category === 'STATE_QSO_PARTY';
-        }
-        return true;
-      })
+      .filter((ev) => (!builtInOnly ? true : Boolean(ev.matchedContestId)))
       .filter((ev) => {
         if (!q) return true;
         return (
@@ -97,8 +89,12 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
           (ev.description?.toLowerCase().includes(q) ?? false)
         );
       })
-      .slice(0, 60);
-  }, [datesManifest, upcomingTab, upcomingSearch]);
+      .slice(0, 80);
+  }, [datesManifest, builtInOnly, upcomingSearch]);
+
+  const activeContestRulesUrl = contest
+    ? datesManifest?.matchedOverrides[contest.id]?.link
+    : undefined;
 
   const cabrilloPreview = useMemo(() => {
     if (!session || !contest || activeInlinePanel !== 'EXPORT') return null;
@@ -417,9 +413,25 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                 <CalendarDays className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                 Contest Library &amp; Schedule
               </span>
-              <span className="font-mono-ham text-[10px] text-sky-600 dark:text-sky-400">
-                {contest.multipliers.counties.length} cty
-              </span>
+              <div className="flex items-center gap-2">
+                {activeContestRulesUrl && (
+                  <a
+                    href={activeContestRulesUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                    title="Open official WA7BNM contest rules & summary"
+                  >
+                    <span>Rules</span>
+                    <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                )}
+                <span className="font-mono-ham text-[10px] text-slate-500">
+                  {contest.multipliers.counties.length > 0
+                    ? `${contest.multipliers.counties.length} cty`
+                    : `${contest.multipliers.statesProvinces.length} mults`}
+                </span>
+              </div>
             </div>
 
             <div className="flex gap-1.5">
@@ -628,46 +640,19 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
         {/* Upcoming Contests Browser (WA7BNM 12-Month Calendar & State QSO Parties) */}
         <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
                 <CalendarDays className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                 Upcoming Contests — WA7BNM 12-Month Calendar ({datesManifest?.upcomingCount ?? 0})
               </span>
-              <div className="inline-flex rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5 text-[10px]">
-                <button
-                  type="button"
-                  onClick={() => setUpcomingTab('MAJOR')}
-                  className={`rounded px-2 py-0.5 font-semibold ${
-                    upcomingTab === 'MAJOR'
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Field Day &amp; Major
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUpcomingTab('STATE_QSO_PARTY')}
-                  className={`rounded px-2 py-0.5 font-semibold ${
-                    upcomingTab === 'STATE_QSO_PARTY'
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  State QSO Parties
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUpcomingTab('ALL')}
-                  className={`rounded px-2 py-0.5 font-semibold ${
-                    upcomingTab === 'ALL'
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  All ({datesManifest?.upcomingCount ?? 0})
-                </button>
-              </div>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={builtInOnly}
+                  onChange={(e) => setBuiltInOnly(e.target.checked)}
+                />
+                <span>Built-in Scoring Only</span>
+              </label>
             </div>
 
             <div className="relative">
@@ -676,8 +661,8 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                 type="text"
                 value={upcomingSearch}
                 onChange={(e) => setUpcomingSearch(e.target.value)}
-                placeholder="Search Winter FD, Salmon Run..."
-                className="w-52 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-6 pr-2 py-0.5 text-[11px] text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none"
+                placeholder="Search Winter FD, Salmon Run, QSO Party..."
+                className="w-60 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-6 pr-2 py-0.5 text-[11px] text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
           </div>
@@ -712,14 +697,19 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                       <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {ev.title}
                       </span>
-                      {ev.matchedContestId && (
-                        <span className="shrink-0 rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
-                          FULL RULES
+                      {ev.matchedContestId ? (
+                        <span
+                          title="POTAcontester includes built-in multipliers (counties or ARRL/RAC sections) and scoring rules for this contest"
+                          className="shrink-0 rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300"
+                        >
+                          BUILT-IN SCORING
                         </span>
-                      )}
-                      {ev.category === 'STATE_QSO_PARTY' && (
-                        <span className="shrink-0 rounded bg-indigo-500/20 border border-indigo-500/40 px-1.5 py-0.5 text-[9px] font-bold text-indigo-700 dark:text-indigo-300">
-                          QSO PARTY
+                      ) : (
+                        <span
+                          title="Loads WA7BNM UTC rollover dates with standard US/CA States & DX multipliers"
+                          className="shrink-0 rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 dark:text-slate-400"
+                        >
+                          DATES ONLY
                         </span>
                       )}
                     </div>
@@ -733,10 +723,11 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                           href={ev.link}
                           target="_blank"
                           rel="noreferrer"
-                          title="Open WA7BNM contest details"
-                          className="text-slate-400 hover:text-sky-500"
+                          title="Open official WA7BNM contest rules & details in a new tab"
+                          className="inline-flex items-center gap-0.5 rounded border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:border-sky-500 hover:text-sky-600 dark:hover:text-sky-400"
                         >
-                          <ExternalLink className="h-3 w-3" />
+                          <span>Rules</span>
+                          <ExternalLink className="h-2.5 w-2.5" />
                         </a>
                       )}
                       <button
