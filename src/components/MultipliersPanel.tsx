@@ -96,7 +96,8 @@ export const MultipliersPanel: React.FC<MultipliersPanelProps> = ({
 
       {/* Scrollable Multipliers Body */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-2.5">
-        {/* Split Lists: Counties Worked vs Counties Remaining */}
+        {/* Split Lists: Counties Worked vs Counties Remaining (shown for County QSO Parties) */}
+        {totalCounties > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {/* Worked */}
           <div className="rounded border border-emerald-500/30 bg-white dark:bg-slate-900/70 p-1.5 flex flex-col max-h-52">
@@ -159,12 +160,15 @@ export const MultipliersPanel: React.FC<MultipliersPanelProps> = ({
             </div>
           </div>
         </div>
+        )}
 
-        {/* States / Provinces Worked Grid (0–9 Call Areas + VE) */}
+        {/* States / Provinces / ARRL Sections Worked Grid (0–9 Call Areas + VE) */}
         <div className="rounded border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-2">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1 mb-1.5">
             <span className="text-[10px] font-bold uppercase text-slate-700 dark:text-slate-300">
-              States / Provinces (0–9 Call Areas)
+              {contest.multipliers.statesProvinces.length > 70
+                ? 'ARRL / RAC Sections (0–9 & VE)'
+                : 'States / Provinces (0–9 Call Areas)'}
             </span>
             <span className="font-mono-ham text-[10px] font-bold text-sky-700 dark:text-sky-300">
               {Object.keys(contestSummary.statesWorked).length} worked

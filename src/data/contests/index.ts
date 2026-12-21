@@ -1,5 +1,9 @@
 import waSalmonRunRaw from './wa-salmon-run.json';
-import { STANDARD_MODE_GROUP_MAPPING, US_CA_STATES_PROVINCES } from './sharedStatesProvinces';
+import {
+  ARRL_RAC_SECTIONS,
+  STANDARD_MODE_GROUP_MAPPING,
+  US_CA_STATES_PROVINCES,
+} from './sharedStatesProvinces';
 import { computeScheduledWindowForYear } from '../../engine/contestSchedule';
 import type { ContestDefinition, MultiplierItem } from '../../types/models';
 
@@ -394,8 +398,92 @@ export const POTA_ONLY_PRESET: ContestDefinition = makeContest({
   bonusStations: [],
 });
 
+export const WINTER_FIELD_DAY: ContestDefinition = makeContest({
+  id: 'winter-field-day',
+  name: 'Winter Field Day',
+  shortName: 'Winter FD',
+  cabrilloContestName: 'WFD',
+  homeState: 'WA',
+  schedule: {
+    ruleDescription: '4th full weekend of January, 16:00Z Sat – 21:59Z Sun (30 hrs)',
+    month: 1,
+    nthWeekend: 4,
+    fullWeekend: true,
+    startHourUtc: 16,
+    durationHours: 30,
+  },
+  allowedBands: ['160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'],
+  scoring: {
+    pointsByModeGroup: { CW: 2, DIG: 2, PH: 1 },
+    dupeScope: 'BAND_AND_MODE_GROUP',
+    multiplierScope: 'ONCE_PER_CONTEST',
+    formula: 'POINTS_TIMES_MULTS_PLUS_BONUS',
+  },
+  countyLine: {
+    enabled: false,
+    delimiters: ['/'],
+    maxCountiesPerQso: 1,
+    expandInCabrillo: false,
+    deduplicateInPota: true,
+  },
+  multipliers: {
+    counties: [],
+    statesProvinces: ARRL_RAC_SECTIONS,
+    dxPolicy: {
+      enabledForInState: true,
+      enabledForOutOfState: true,
+      maxDxMultipliers: null,
+      dxExchangeToken: 'DX',
+    },
+  },
+  bonusStations: [],
+});
+
+export const ARRL_FIELD_DAY: ContestDefinition = makeContest({
+  id: 'arrl-field-day',
+  name: 'ARRL Field Day',
+  shortName: 'ARRL FD',
+  cabrilloContestName: 'ARRL-FIELD-DAY',
+  homeState: 'WA',
+  schedule: {
+    ruleDescription: '4th full weekend of June, 18:00Z Sat – 20:59Z Sun (27 hrs)',
+    month: 6,
+    nthWeekend: 4,
+    fullWeekend: true,
+    startHourUtc: 18,
+    durationHours: 27,
+  },
+  allowedBands: ['160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'],
+  scoring: {
+    pointsByModeGroup: { CW: 2, DIG: 2, PH: 1 },
+    dupeScope: 'BAND_AND_MODE_GROUP',
+    multiplierScope: 'ONCE_PER_CONTEST',
+    formula: 'POINTS_TIMES_MULTS_PLUS_BONUS',
+  },
+  countyLine: {
+    enabled: false,
+    delimiters: ['/'],
+    maxCountiesPerQso: 1,
+    expandInCabrillo: false,
+    deduplicateInPota: true,
+  },
+  multipliers: {
+    counties: [],
+    statesProvinces: ARRL_RAC_SECTIONS,
+    dxPolicy: {
+      enabledForInState: true,
+      enabledForOutOfState: true,
+      maxDxMultipliers: null,
+      dxExchangeToken: 'DX',
+    },
+  },
+  bonusStations: [],
+});
+
 export const BUNDLED_CONTESTS: ContestDefinition[] = [
   WA_SALMON_RUN,
+  WINTER_FIELD_DAY,
+  ARRL_FIELD_DAY,
   CA_QSO_PARTY,
   ID_QSO_PARTY,
   AZ_QSO_PARTY,

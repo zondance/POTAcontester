@@ -15,7 +15,12 @@ import {
   applyScheduledYearToContest,
   fetchContestDatesManifest,
   type Wa7bnmDatesManifest,
+  type Wa7bnmUpcomingEvent,
 } from '../engine/contestSchedule';
+import {
+  STANDARD_MODE_GROUP_MAPPING,
+  US_CA_STATES_PROVINCES,
+} from '../data/contests/sharedStatesProvinces';
 import { lookupCallsign, type EnrichedCallbookResult } from '../services/callbookService';
 import {
   getParksCatalogMeta,
@@ -113,6 +118,7 @@ interface LoggerState {
   updateSession: (patch: Partial<ActivationSession>) => Promise<void>;
   updateContest: (contest: ContestDefinition) => Promise<void>;
   switchContest: (contestId: string) => Promise<void>;
+  activateUpcomingEvent: (event: Wa7bnmUpcomingEvent) => Promise<string>;
   applyContestYearSchedule: (year: number) => Promise<void>;
   syncContestDatesFromManifest: () => Promise<string>;
   syncParksCatalog: (force?: boolean) => Promise<ParksCatalogMeta>;
@@ -387,9 +393,11 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
     if (!target) return;
 
     const autoLoc =
-      state.session.myState.toUpperCase() === target.homeState.toUpperCase()
+      target.multipliers.counties.length === 0
         ? 'IN_STATE'
-        : 'OUT_OF_STATE';
+        : state.session.myState.toUpperCase() === target.homeState.toUpperCase()
+          ? 'IN_STATE'
+          : 'OUT_OF_STATE';
 
     const updatedSession: ActivationSession = {
       ...state.session,
@@ -407,6 +415,91 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       multipliersCollapsed: win.effectiveLogMode === 'POTA_ONLY' || Boolean(target.isPotaOnlyPreset),
       rolloverBanner: null,
     });
+  },
+
+  async activateUpcomingEvent(event) {
+    const state = get();
+    if (!state.session) return 'No active session';
+
+    if (event.matchedContestId) {
+      const existing = await dexieLogRepository.getContest(event.matchedContestId);
+      if (existing) {
+        const updated: ContestDefinition = {
+          ...existing,
+          window: {
+            startUtc: event.startUtc,
+            endUtc: event.endUtc,
+          },
+        };
+        await dexieLogRepository.saveContest(updated);
+        const contests = await dexieLogRepository.listContests();
+        set({ contests });
+        await get().switchContest(updated.id);
+        return `Activated ${updated.name} (${event.startUtc.slice(0, 10)} → ${event.endUtc.slice(0, 10)} UTC)`;
+      }
+    }
+
+    // Create a dynamic ContestDefinition for any WA7BNM event not yet bundled
+    const slug = event.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40);
+    const id = `wa7bnm-${slug}`;
+    const cabName = event.title
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 28);
+
+    const dynamicContest: ContestDefinition = {
+      schemaVersion: 1,
+      id,
+      name: event.title,
+      shortName: event.title.length > 22 ? `${event.title.slice(0, 20)}…` : event.title,
+      cabrilloContestName: cabName || 'CONTEST',
+      homeState: state.session.myState || 'WA',
+      window: {
+        startUtc: event.startUtc,
+        endUtc: event.endUtc,
+      },
+      allowedBands: ['160m', '80m', '40m', '20m', '15m', '10m', '6m'],
+      modeGroupMapping: STANDARD_MODE_GROUP_MAPPING,
+      scoring: {
+        pointsByModeGroup: { CW: 2, DIG: 2, PH: 1 },
+        dupeScope: 'BAND_AND_MODE_GROUP',
+        multiplierScope: 'ONCE_PER_CONTEST',
+        formula: 'POINTS_TIMES_MULTS_PLUS_BONUS',
+      },
+      countyLine: {
+        enabled: event.category === 'STATE_QSO_PARTY',
+        delimiters: ['/', '+', ','],
+        maxCountiesPerQso: 4,
+        expandInCabrillo: true,
+        deduplicateInPota: true,
+      },
+      multipliers: {
+        counties: [],
+        statesProvinces: US_CA_STATES_PROVINCES,
+        dxPolicy: {
+          enabledForInState: true,
+          enabledForOutOfState: true,
+          maxDxMultipliers: null,
+          dxExchangeToken: 'DX',
+        },
+      },
+      bonusStations: [],
+      cabrillo: {
+        qsoLineFormat: 'STATE_QSO_PARTY_STANDARD',
+        defaultSentRstByModeGroup: { CW: '599', DIG: '599', PH: '59' },
+      },
+    };
+
+    await dexieLogRepository.saveContest(dynamicContest);
+    const contests = await dexieLogRepository.listContests();
+    set({ contests });
+    await get().switchContest(dynamicContest.id);
+    return `Loaded "${event.title}" from WA7BNM (${event.startUtc.slice(0, 10)} UTC)`;
   },
 
   async applyContestYearSchedule(year) {

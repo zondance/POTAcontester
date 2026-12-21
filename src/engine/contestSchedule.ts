@@ -8,19 +8,26 @@ export interface Wa7bnmContestOverride {
   endUtc: string;
 }
 
+export type Wa7bnmEventCategory = 'STATE_QSO_PARTY' | 'MAJOR' | 'CONTEST';
+
+export interface Wa7bnmUpcomingEvent {
+  title: string;
+  state?: string;
+  link?: string;
+  description?: string;
+  startUtc: string;
+  endUtc: string;
+  category: Wa7bnmEventCategory;
+  matchedContestId?: string;
+}
+
 export interface Wa7bnmDatesManifest {
-  schemaVersion: 1;
+  schemaVersion: number;
   generatedAtUtc: string;
   source: string;
   matchedOverrides: Record<string, Wa7bnmContestOverride>;
   upcomingCount: number;
-  upcomingFeed: Array<{
-    title: string;
-    link?: string;
-    description?: string;
-    startUtc?: string;
-    endUtc?: string;
-  }>;
+  upcomingFeed: Wa7bnmUpcomingEvent[];
 }
 
 /**
@@ -31,15 +38,14 @@ export function computeScheduledWindowForYear(
   rule: ContestScheduleRule,
   year: number,
 ): ContestDefinition['window'] {
-  const monthIdx = rule.month - 1; // 0-based
+  const monthIdx = rule.month - 1;
   const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
 
   const matchingSaturdays: number[] = [];
   for (let day = 1; day <= daysInMonth; day++) {
     const dow = new Date(Date.UTC(year, monthIdx, day)).getUTCDay();
-    if (dow !== 6) continue; // 6 = Saturday
+    if (dow !== 6) continue;
     if (rule.fullWeekend) {
-      // Full weekend requires Sunday (day + 1) to also fall in the same month
       if (day + 1 <= daysInMonth) {
         matchingSaturdays.push(day);
       }
@@ -68,7 +74,6 @@ export function computeScheduledWindowForYear(
 
   let breakWindowsUtc: ContestDefinition['window']['breakWindowsUtc'];
   if (rule.breakStartHourUtc !== undefined && rule.breakDurationHours !== undefined) {
-    // Break starts on the next calendar day if breakStartHourUtc < startHourUtc
     const breakDayOffset = rule.breakStartHourUtc < rule.startHourUtc ? 1 : 0;
     const bStart = Date.UTC(year, monthIdx, startDay + breakDayOffset, rule.breakStartHourUtc, 0, 0);
     const bEnd = bStart + rule.breakDurationHours * 60 * 60 * 1000;
@@ -90,7 +95,7 @@ export function computeScheduledWindowForYear(
 
 /**
  * Return a copy of `contest` with its UTC window resolved for `year`
- * (or overridden by a matched WA7BNM RSS date entry if provided).
+ * (or overridden by a matched WA7BNM entry if provided).
  */
 export function applyScheduledYearToContest(
   contest: ContestDefinition,
@@ -114,7 +119,7 @@ export function applyScheduledYearToContest(
 }
 
 /**
- * Fetch the repo-hosted WA7BNM dates manifest (`/data/contest-dates.json`, zero CORS).
+ * Fetch the repo-hosted WA7BNM 12-month dates manifest (`/data/contest-dates.json`, zero CORS).
  */
 export async function fetchContestDatesManifest(force = false): Promise<Wa7bnmDatesManifest | null> {
   try {

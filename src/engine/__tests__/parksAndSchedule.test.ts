@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ARRL_FIELD_DAY,
   AZ_QSO_PARTY,
   BUNDLED_CONTESTS,
   CA_QSO_PARTY,
   ID_QSO_PARTY,
   NV_QSO_PARTY,
   WA_SALMON_RUN,
+  WINTER_FIELD_DAY,
 } from '../../data/contests';
 import {
   extractSubdivisionsFromLocation,
@@ -66,6 +68,20 @@ describe('Multi-Contest Library & Recurrence Schedule Engine', () => {
     expect(ID_QSO_PARTY.multipliers.counties).toHaveLength(44);
     expect(AZ_QSO_PARTY.multipliers.counties).toHaveLength(15);
     expect(NV_QSO_PARTY.multipliers.counties).toHaveLength(17);
+    expect(WINTER_FIELD_DAY.multipliers.statesProvinces).toHaveLength(85);
+    expect(ARRL_FIELD_DAY.multipliers.statesProvinces).toHaveLength(85);
+  });
+
+  it('computes accurate Winter Field Day & ARRL Field Day 2027 UTC windows', () => {
+    // Winter Field Day 2027: 4th full weekend of January => Sat Jan 23 16:00Z -> Sun Jan 24 22:00Z (30h)
+    const wfd = computeScheduledWindowForYear(WINTER_FIELD_DAY.schedule!, 2027);
+    expect(wfd.startUtc).toBe('2027-01-23T16:00:00.000Z');
+    expect(wfd.endUtc).toBe('2027-01-24T22:00:00.000Z');
+
+    // ARRL Field Day 2027: 4th full weekend of June => Sat Jun 26 18:00Z -> Sun Jun 27 21:00Z (27h)
+    const fd = computeScheduledWindowForYear(ARRL_FIELD_DAY.schedule!, 2027);
+    expect(fd.startUtc).toBe('2027-06-26T18:00:00.000Z');
+    expect(fd.endUtc).toBe('2027-06-27T21:00:00.000Z');
   });
 
   it('computes accurate 2026 annual UTC windows from recurrence rules', () => {

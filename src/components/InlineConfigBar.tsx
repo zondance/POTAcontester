@@ -5,10 +5,13 @@ import {
   CheckCircle2,
   Database,
   Download,
+  ExternalLink,
   FileCode2,
   FileText,
+  Play,
   RefreshCw,
   RotateCcw,
+  Search,
   Timer,
   Upload,
   X,
@@ -55,6 +58,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
   const updateSession = useLoggerStore((s) => s.updateSession);
   const updateContest = useLoggerStore((s) => s.updateContest);
   const switchContest = useLoggerStore((s) => s.switchContest);
+  const activateUpcomingEvent = useLoggerStore((s) => s.activateUpcomingEvent);
   const applyContestYearSchedule = useLoggerStore((s) => s.applyContestYearSchedule);
   const syncContestDatesFromManifest = useLoggerStore((s) => s.syncContestDatesFromManifest);
   const syncParksCatalog = useLoggerStore((s) => s.syncParksCatalog);
@@ -65,10 +69,36 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
 
   const currentYear = new Date().getUTCFullYear();
   const [scheduleYear, setScheduleYear] = useState<number>(currentYear);
+  const [upcomingTab, setUpcomingTab] = useState<'MAJOR' | 'STATE_QSO_PARTY' | 'ALL'>('MAJOR');
+  const [upcomingSearch, setUpcomingSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const contestFileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const parksCsvRef = useRef<HTMLInputElement>(null);
+
+  const filteredUpcomingEvents = useMemo(() => {
+    const feed = datesManifest?.upcomingFeed ?? [];
+    const q = upcomingSearch.trim().toLowerCase();
+    return feed
+      .filter((ev) => {
+        if (upcomingTab === 'MAJOR') {
+          return ev.category === 'MAJOR' || Boolean(ev.matchedContestId);
+        }
+        if (upcomingTab === 'STATE_QSO_PARTY') {
+          return ev.category === 'STATE_QSO_PARTY';
+        }
+        return true;
+      })
+      .filter((ev) => {
+        if (!q) return true;
+        return (
+          ev.title.toLowerCase().includes(q) ||
+          (ev.state?.toLowerCase().includes(q) ?? false) ||
+          (ev.description?.toLowerCase().includes(q) ?? false)
+        );
+      })
+      .slice(0, 60);
+  }, [datesManifest, upcomingTab, upcomingSearch]);
 
   const cabrilloPreview = useMemo(() => {
     if (!session || !contest || activeInlinePanel !== 'EXPORT') return null;
@@ -302,6 +332,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
       )}
 
       {activeInlinePanel === 'STATION_CONFIG' && (
+        <div className="space-y-3">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           {/* Column 1: Station Identity */}
           <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 space-y-2">
@@ -592,6 +623,139 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
               />
             </div>
           </div>
+        </div>
+
+        {/* Upcoming Contests Browser (WA7BNM 12-Month Calendar & State QSO Parties) */}
+        <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                Upcoming Contests — WA7BNM 12-Month Calendar ({datesManifest?.upcomingCount ?? 0})
+              </span>
+              <div className="inline-flex rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setUpcomingTab('MAJOR')}
+                  className={`rounded px-2 py-0.5 font-semibold ${
+                    upcomingTab === 'MAJOR'
+                      ? 'bg-sky-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Field Day &amp; Major
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUpcomingTab('STATE_QSO_PARTY')}
+                  className={`rounded px-2 py-0.5 font-semibold ${
+                    upcomingTab === 'STATE_QSO_PARTY'
+                      ? 'bg-sky-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  State QSO Parties
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUpcomingTab('ALL')}
+                  className={`rounded px-2 py-0.5 font-semibold ${
+                    upcomingTab === 'ALL'
+                      ? 'bg-sky-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  All ({datesManifest?.upcomingCount ?? 0})
+                </button>
+              </div>
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400" />
+              <input
+                type="text"
+                value={upcomingSearch}
+                onChange={(e) => setUpcomingSearch(e.target.value)}
+                placeholder="Search Winter FD, Salmon Run..."
+                className="w-52 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-6 pr-2 py-0.5 text-[11px] text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-40 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded">
+            {filteredUpcomingEvents.length === 0 ? (
+              <div className="p-3 text-center text-[11px] text-slate-500">
+                No matching upcoming contests. Click <strong>WA7BNM Sync</strong> above to refresh.
+              </div>
+            ) : (
+              filteredUpcomingEvents.map((ev) => {
+                const startMs = Date.parse(ev.startUtc);
+                const endMs = Date.parse(ev.endUtc);
+                const now = Date.now();
+                const isLive = now >= startMs && now < endMs;
+                const daysAway = Math.ceil((startMs - now) / (24 * 60 * 60 * 1000));
+                return (
+                  <div
+                    key={`${ev.title}-${ev.startUtc}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 hover:bg-slate-50 dark:hover:bg-slate-900/70 text-[11px]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold font-mono-ham ${
+                          isLive
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {isLive ? 'LIVE' : daysAway <= 0 ? 'TODAY' : `T-${daysAway}d`}
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {ev.title}
+                      </span>
+                      {ev.matchedContestId && (
+                        <span className="shrink-0 rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                          FULL RULES
+                        </span>
+                      )}
+                      {ev.category === 'STATE_QSO_PARTY' && (
+                        <span className="shrink-0 rounded bg-indigo-500/20 border border-indigo-500/40 px-1.5 py-0.5 text-[9px] font-bold text-indigo-700 dark:text-indigo-300">
+                          QSO PARTY
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono-ham text-[10px] text-slate-500 dark:text-slate-400">
+                        {ev.startUtc.slice(0, 16).replace('T', ' ')}Z → {ev.endUtc.slice(5, 16).replace('T', ' ')}Z
+                      </span>
+                      {ev.link && (
+                        <a
+                          href={ev.link}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open WA7BNM contest details"
+                          className="text-slate-400 hover:text-sky-500"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void activateUpcomingEvent(ev).then(setStatusMsg);
+                        }}
+                        className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-sky-500"
+                      >
+                        <Play className="h-2.5 w-2.5" />
+                        <span>Activate</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
         </div>
       )}
     </section>
