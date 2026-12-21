@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { AlertTriangle, Compass, CornerDownLeft, Info, MapPin, Sparkles, User } from 'lucide-react';
+import { AlertTriangle, Compass, CornerDownLeft, Info, MapPin, Sparkles, Trees, User } from 'lucide-react';
 import { formatUtcDateYYYYMMDD, parseParkList } from '../engine/bands';
 import {
   findPossibleDupes,
@@ -29,6 +29,7 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
   const entryError = useLoggerStore((s) => s.entryError);
   const lookupResult = useLoggerStore((s) => s.lookupResult);
   const lookupLoading = useLoggerStore((s) => s.lookupLoading);
+  const theirParkLookups = useLoggerStore((s) => s.theirParkLookups);
 
   const setEntryField = useLoggerStore((s) => s.setEntryField);
   const clearEntryForm = useLoggerStore((s) => s.clearEntryForm);
@@ -41,7 +42,6 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
   const theirParkRef = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLInputElement>(null);
 
-  // Global keyboard shortcut: Alt+C focuses Callsign immediately
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === 'c') {
@@ -81,6 +81,7 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
   const isDual = windowState.effectiveLogMode === 'CONTEST_POTA';
   const hasExactContestDupe = possibleDupes.some((d) => d.severity === 'EXACT_CONTEST_DUPE');
   const hasPotaDupe = possibleDupes.some((d) => d.severity === 'POTA_DUPE_TODAY');
+  const primaryParkLookup = theirParkLookups[0];
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -107,7 +108,6 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
       return;
     }
 
-    // Spacebar fast-advancement (N3FJP-style: Callsign -> Exchange skips default RST!)
     if (e.key === ' ' && field !== 'notes') {
       if (field === 'call') {
         e.preventDefault();
@@ -126,8 +126,6 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
         theirParkRef.current?.focus();
         theirParkRef.current?.select();
       } else if (field === 'theirPark' && entryTheirParks.trim().length > 0 && !entryTheirParks.endsWith(',')) {
-        // Allow comma-separated multi-park P2P, or Space advances to Notes when field ends cleanly
-        // If user wants multiple P2P parks they can type comma or slash (e.g. US-3159,US-4557)
         e.preventDefault();
         notesRef.current?.focus();
       }
@@ -318,7 +316,7 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
         </div>
       )}
 
-      {/* Live Possible Dupes Banner (Fixed-height strip directly below entry bar) */}
+      {/* Live Possible Dupes Banner */}
       <div
         className={`mt-1.5 flex items-center gap-2 rounded border px-2.5 py-1 text-xs min-h-[28px] overflow-x-auto ${
           hasExactContestDupe
@@ -380,7 +378,7 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
         )}
       </div>
 
-      {/* Live Callsign Lookup Strip */}
+      {/* Live Callsign + Offline P2P Park Lookup Strip */}
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 px-2.5 py-1 text-[11px] text-slate-700 dark:text-slate-300 min-h-[26px]">
         <span className="font-bold uppercase tracking-wide text-[10px] text-slate-500 dark:text-slate-400">
           Callbook:
@@ -418,16 +416,56 @@ export const QsoEntryBar: React.FC<QsoEntryBarProps> = ({ qsos, windowState }) =
                 QTH: <strong>{[lookupResult.county, lookupResult.state, lookupResult.country].filter(Boolean).join(', ')}</strong>
               </span>
             )}
-            <span className="ml-auto rounded bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600 dark:text-slate-400">
+            <span className="rounded bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600 dark:text-slate-400">
               {lookupResult.source}
             </span>
           </>
-        ) : (
+        ) : !primaryParkLookup ? (
           <span className="text-slate-500 dark:text-slate-500">
             Name, Grid, Bearing &amp; Distance appear automatically (try <code className="font-mono-ham">W7DX</code>,{' '}
-            <code className="font-mono-ham">K7ABC</code>, <code className="font-mono-ham">W1AW</code>, or{' '}
-            <code className="font-mono-ham">VE7SAR</code>)
+            <code className="font-mono-ham">K7ABC</code>, or P2P park <code className="font-mono-ham">US-3159</code>)
           </span>
+        ) : null}
+
+        {/* Offline P2P Park Info & State Prefill */}
+        {theirParkLookups.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 ml-auto border-l border-purple-400/40 pl-3">
+            <span className="inline-flex items-center gap-1 font-bold uppercase text-[10px] text-purple-700 dark:text-purple-400">
+              <Trees className="h-3 w-3" />
+              P2P Park:
+            </span>
+            {theirParkLookups.map((pk) => (
+              <span
+                key={pk.ref}
+                className="inline-flex items-center gap-1.5 rounded bg-purple-100 dark:bg-purple-950/70 border border-purple-400/40 px-1.5 py-0.5 text-[11px] text-purple-900 dark:text-purple-200"
+              >
+                <strong className="font-mono-ham">{pk.ref}</strong>
+                <span className="max-w-[200px] truncate">{pk.name}</span>
+                <span className="font-mono-ham opacity-80">[{pk.locationDesc}]</span>
+                {pk.grid && <span className="font-mono-ham opacity-80">{pk.grid.toUpperCase()}</span>}
+                {pk.bearingDeg !== undefined && pk.distanceMi !== undefined && (
+                  <span className="font-mono-ham text-[10px] opacity-80">
+                    {String(pk.bearingDeg).padStart(3, '0')}°/{pk.distanceMi}mi
+                  </span>
+                )}
+                {pk.isMultiState && (
+                  <span className="rounded bg-amber-500 px-1 text-[9px] font-bold text-slate-950">
+                    MULTI-ST
+                  </span>
+                )}
+                {pk.suggestedExchange && !entryExchange.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setEntryField('entryExchange', pk.suggestedExchange!)}
+                    className="rounded bg-purple-600 px-1.5 py-0.5 text-[9px] font-bold text-white hover:bg-purple-500"
+                    title={`Prefill Exchange with ${pk.suggestedExchange}`}
+                  >
+                    Use {pk.suggestedExchange}
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
         )}
       </div>
     </section>

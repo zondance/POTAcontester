@@ -7,7 +7,13 @@ Single-screen, keyboard-first Amateur Radio Contest & Parks on the Air (POTA) lo
 - **Single-Screen Dashboard (Zero Floating Windows)**: Fixed viewport grid with Classic Light and Field Dark high-contrast themes.
 - **Keyboard-First QSO Entry**: `Callsign → Sent RST → Rcvd RST → Exchange (County/State/DX) → Their Park (P2P) → Notes` with auto-uppercase, `Space` fast-advancement (Callsign → Exchange), `Tab` step-through, `Enter` to log, `Esc` to clear, and `Alt+C` focus callsign.
 - **Live Possible Dupes & Callbook Lookup**: Instant Contest & POTA dupe strip plus Maidenhead grid bearing/distance calculation (local IndexedDB cache, offline callbook/prefix resolver, optional HamDB online hook).
-- **JSON-Driven Contest Engine**: Ships with **Washington State Salmon Run** (all 39 WA counties with shorthand aliases like `KNG` → `KING`, `0–9`/`VE` call-area state/province grid, `W7DX` bonus points, and county-line splitting for `KNG/SNO` or `KNG+SNO`).
+- **Offline POTA Parks Directory (19,000+ US & CA Parks Preloaded)**:
+  - Automatically seeds IndexedDB from `public/data/pota-parks.json` for instant offline lookup of park name, state(s), multi-state status, grid square, bearing, and distance.
+  - Adding a park in **My Park(s)** resolves its official name and can prefill **My Grid** and **My State**; typing a park in **Their Park (P2P)** displays park info and offers one-click State exchange prefill.
+  - Refresh anytime via **Setup → Sync Parks DB**, **Import `all_parks_ext.csv`**, `npm run sync:parks`, or the weekly GitHub Action.
+- **Multi-Contest Library & Annual Schedule Engine**:
+  - Bundled State QSO Parties: **Washington State Salmon Run** (39 counties), **California QSO Party** (58 counties), **Idaho QSO Party** (44 counties), **Arizona QSO Party** (15 counties), **Nevada QSO Party** (17 counties), plus **General POTA Only** and custom JSON rule imports.
+  - Offline annual recurrence calculation for any year plus WA7BNM RSS date sync (`npm run sync:contests` + weekly GitHub Action).
 - **Automatic Contest → POTA Rollover**: Logs in Dual Mode (`CONTEST + POTA`) during the UTC window and switches automatically to `POTA_ONLY` at `endUtc` with a non-intrusive banner, collapsing the Contest Multipliers panel to expand the Log Table & POTA stats, plus `AUTO` / `FORCE CONTEST` / `FORCE POTA-ONLY` overrides.
 - **Multi-Park Activation & Dual Export**:
   - Supports 1–4 simultaneous active parks (`US-0001`, `US-0002`, …) with per-park 10-QSO UTC-day activation progress bars.

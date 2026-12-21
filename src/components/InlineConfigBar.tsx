@@ -1,10 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
+  CalendarDays,
   CheckCircle2,
+  Database,
   Download,
   FileCode2,
   FileText,
+  RefreshCw,
   RotateCcw,
   Timer,
   Upload,
@@ -42,17 +45,30 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
   const setInlinePanel = useLoggerStore((s) => s.setInlinePanel);
   const session = useLoggerStore((s) => s.session);
   const contest = useLoggerStore((s) => s.contest);
+  const contests = useLoggerStore((s) => s.contests);
+  const parksCatalogMeta = useLoggerStore((s) => s.parksCatalogMeta);
+  const parksSyncing = useLoggerStore((s) => s.parksSyncing);
+  const datesManifest = useLoggerStore((s) => s.datesManifest);
+
   const enableOnlineHamDb = useLoggerStore((s) => s.enableOnlineHamDb);
   const setEnableOnlineHamDb = useLoggerStore((s) => s.setEnableOnlineHamDb);
   const updateSession = useLoggerStore((s) => s.updateSession);
   const updateContest = useLoggerStore((s) => s.updateContest);
+  const switchContest = useLoggerStore((s) => s.switchContest);
+  const applyContestYearSchedule = useLoggerStore((s) => s.applyContestYearSchedule);
+  const syncContestDatesFromManifest = useLoggerStore((s) => s.syncContestDatesFromManifest);
+  const syncParksCatalog = useLoggerStore((s) => s.syncParksCatalog);
+  const importParksCsv = useLoggerStore((s) => s.importParksCsv);
   const scheduleTestRolloverInSeconds = useLoggerStore((s) => s.scheduleTestRolloverInSeconds);
   const resetLiveContestWindow = useLoggerStore((s) => s.resetLiveContestWindow);
   const init = useLoggerStore((s) => s.init);
 
+  const currentYear = new Date().getUTCFullYear();
+  const [scheduleYear, setScheduleYear] = useState<number>(currentYear);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const contestFileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
+  const parksCsvRef = useRef<HTMLInputElement>(null);
 
   const cabrilloPreview = useMemo(() => {
     if (!session || !contest || activeInlinePanel !== 'EXPORT') return null;
@@ -87,6 +103,30 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
     e.target.value = '';
   };
 
+  const handleImportParksCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setStatusMsg(`Importing ${file.name}...`);
+      const text = await file.text();
+      const meta = await importParksCsv(text);
+      setStatusMsg(`Imported ${meta.count.toLocaleString()} POTA parks into offline IndexedDB.`);
+    } catch (err) {
+      setStatusMsg(`CSV import failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    e.target.value = '';
+  };
+
+  const handleSyncParks = async () => {
+    try {
+      setStatusMsg('Syncing offline POTA parks catalog...');
+      const meta = await syncParksCatalog(true);
+      setStatusMsg(`Synced ${meta.count.toLocaleString()} POTA parks (${meta.scope ?? 'US_CA'}).`);
+    } catch (err) {
+      setStatusMsg(`Parks sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
   const handleExportBackup = async () => {
     const json = await dexieLogRepository.exportBackupJson(session.id);
     const ts = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -109,12 +149,12 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
   };
 
   return (
-    <section className="shrink-0 border-b border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/95 px-3 py-2.5 text-xs">
+    <section className="shrink-0 border-b border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/95 px-3 py-2.5 text-xs max-h-[42vh] overflow-y-auto">
       <div className="flex items-center justify-between mb-2">
         <h2 className="font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
           {activeInlinePanel === 'EXPORT'
             ? 'Dual-Export Engine (Cabrillo v3.0 & Multi-Park POTA ADIF 3.1.4)'
-            : 'Station, Contest Window & Rule Configuration'}
+            : 'Station, Contest Library, Schedule & Offline POTA Parks Setup'}
         </h2>
         <div className="flex items-center gap-3">
           {statusMsg && (
@@ -263,7 +303,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
 
       {activeInlinePanel === 'STATION_CONFIG' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          {/* Station Identity */}
+          {/* Column 1: Station Identity */}
           <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 space-y-2">
             <div className="font-bold text-slate-800 dark:text-slate-200">Station &amp; Sent Exchange</div>
             <div className="grid grid-cols-2 gap-2">
@@ -291,7 +331,16 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                 />
               </label>
               <label className="block">
-                <span className="text-[10px] uppercase text-slate-500">Sent County / Line (e.g. KING or KING/SNO)</span>
+                <span className="text-[10px] uppercase text-slate-500">My State</span>
+                <input
+                  type="text"
+                  value={session.myState}
+                  onChange={(e) => void updateSession({ myState: e.target.value.toUpperCase() })}
+                  className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 font-mono-ham uppercase text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] uppercase text-slate-500">Sent County / Line</span>
                 <input
                   type="text"
                   value={session.myCountyExchanges.join('/')}
@@ -305,7 +354,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                   className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 font-mono-ham uppercase text-slate-900 dark:text-white"
                 />
               </label>
-              <label className="block">
+              <label className="col-span-2 block">
                 <span className="text-[10px] uppercase text-slate-500">Contest Location</span>
                 <select
                   value={session.operatorLocationType}
@@ -319,28 +368,66 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                 </select>
               </label>
             </div>
-            <label className="inline-flex items-center gap-2 pt-1 cursor-pointer text-[11px] text-slate-700 dark:text-slate-300">
+            <label className="inline-flex items-center gap-2 pt-0.5 cursor-pointer text-[11px] text-slate-700 dark:text-slate-300">
               <input
                 type="checkbox"
                 checked={enableOnlineHamDb}
                 onChange={(e) => setEnableOnlineHamDb(e.target.checked)}
                 className="rounded"
               />
-              <span>Enable online HamDB callsign lookup (caches to IndexedDB; falls back offline)</span>
+              <span>Online HamDB callsign lookup (caches to IndexedDB)</span>
             </label>
           </div>
 
-          {/* Contest Window & Rollover Tester */}
+          {/* Column 2: Multi-Contest Library & Schedule Engine */}
           <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 space-y-2">
             <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-              <span>Contest Window (UTC)</span>
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                Contest Library &amp; Schedule
+              </span>
               <span className="font-mono-ham text-[10px] text-sky-600 dark:text-sky-400">
-                {contest.cabrilloContestName}
+                {contest.multipliers.counties.length} cty
               </span>
             </div>
-            <div className="grid grid-cols-1 gap-1.5 font-mono-ham text-[11px]">
+
+            <div className="flex gap-1.5">
+              <select
+                aria-label="Active Contest"
+                value={contest.id}
+                onChange={(e) => {
+                  void switchContest(e.target.value);
+                  setStatusMsg(`Switched active contest to ${e.target.value}`);
+                }}
+                className="flex-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 font-semibold text-slate-900 dark:text-white"
+              >
+                {contests.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Schedule Year"
+                value={scheduleYear}
+                onChange={(e) => setScheduleYear(Number(e.target.value))}
+                className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-1.5 py-1 font-mono-ham text-slate-900 dark:text-white"
+              >
+                {[currentYear - 1, currentYear, currentYear + 1, currentYear + 2].map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+
+            {contest.schedule && (
+              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                Rule: <strong className="text-slate-700 dark:text-slate-300">{contest.schedule.ruleDescription}</strong>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-1.5 font-mono-ham text-[10px]">
               <label className="block">
-                <span className="font-sans text-[10px] uppercase text-slate-500">Start UTC (ISO-8601)</span>
+                <span className="font-sans text-[9px] uppercase text-slate-500">Start UTC</span>
                 <input
                   type="text"
                   value={contest.window.startUtc}
@@ -350,11 +437,11 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                       window: { ...contest.window, startUtc: e.target.value },
                     })
                   }
-                  className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-slate-900 dark:text-white"
+                  className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-1.5 py-1 text-slate-900 dark:text-white"
                 />
               </label>
               <label className="block">
-                <span className="font-sans text-[10px] uppercase text-slate-500">End UTC (ISO-8601)</span>
+                <span className="font-sans text-[9px] uppercase text-slate-500">End UTC</span>
                 <input
                   type="text"
                   value={contest.window.endUtc}
@@ -364,21 +451,35 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                       window: { ...contest.window, endUtc: e.target.value },
                     })
                   }
-                  className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-slate-900 dark:text-white"
+                  className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-1.5 py-1 text-slate-900 dark:text-white"
                 />
               </label>
             </div>
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
+
+            <div className="flex flex-wrap gap-1.5">
+              {contest.schedule && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void applyContestYearSchedule(scheduleYear);
+                    setStatusMsg(`Applied ${scheduleYear} scheduled UTC dates for ${contest.shortName}.`);
+                  }}
+                  className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                >
+                  <CalendarDays className="h-3 w-3" />
+                  <span>Use {scheduleYear} Dates</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   void scheduleTestRolloverInSeconds(10);
                   setStatusMsg('Contest set to end in 10 seconds — watch automatic POTA-Only rollover!');
                 }}
-                className="inline-flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-500"
+                className="inline-flex items-center gap-1 rounded bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-500"
               >
                 <Timer className="h-3 w-3" />
-                <span>Test Rollover (End in 10s)</span>
+                <span>Rollover 10s</span>
               </button>
               <button
                 type="button"
@@ -386,31 +487,86 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                   void resetLiveContestWindow();
                   setStatusMsg('Contest window reset to active (ends in 2h).');
                 }}
-                className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>Reset Active 2h Window</span>
+                <span>Active 2h</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void syncContestDatesFromManifest().then(setStatusMsg);
+                }}
+                className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                title="Sync upcoming schedules from repo WA7BNM RSS manifest"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>WA7BNM Sync</span>
               </button>
             </div>
+
+            {datesManifest && (
+              <div className="text-[10px] text-slate-500">
+                WA7BNM feed cached: {datesManifest.upcomingCount} events ({datesManifest.generatedAtUtc.slice(0, 10)})
+              </div>
+            )}
           </div>
 
-          {/* Custom Contest JSON Loader */}
-          <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 flex flex-col justify-between">
-            <div>
-              <div className="font-bold text-slate-800 dark:text-slate-200 mb-1">JSON Contest Rule Engine</div>
+          {/* Column 3: Offline POTA Parks Catalog & Custom Contest JSON */}
+          <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 flex flex-col justify-between gap-2">
+            <div className="space-y-1.5">
+              <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5">
+                  <Database className="h-3.5 w-3.5" />
+                  Offline POTA Parks Directory
+                </span>
+                <span className="font-mono-ham text-[10px]">
+                  {parksCatalogMeta.count.toLocaleString()} parks
+                </span>
+              </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                Active: <strong>{contest.name}</strong> ({contest.multipliers.counties.length} counties, CW/DIG{' '}
-                {contest.scoring.pointsByModeGroup.CW} pts, PH {contest.scoring.pointsByModeGroup.PH} pts, county-line
-                delimiters <code className="font-mono-ham">{contest.countyLine.delimiters.join(' ')}</code>).
+                Preloaded in IndexedDB for instant offline name, grid, bearing &amp; state prefill.
+                {parksCatalogMeta.lastSyncedUtc && (
+                  <> Last synced <strong className="font-mono-ham">{parksCatalogMeta.lastSyncedUtc.slice(0, 10)}</strong>.</>
+                )}
               </p>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={parksSyncing}
+                  onClick={() => void handleSyncParks()}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${parksSyncing ? 'animate-spin' : ''}`} />
+                  <span>{parksSyncing ? 'Syncing...' : 'Sync Parks DB'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={parksSyncing}
+                  onClick={() => parksCsvRef.current?.click()}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100"
+                  title="Import official all_parks_ext.csv downloaded from pota.app"
+                >
+                  <Upload className="h-3 w-3" />
+                  <span>Import CSV</span>
+                </button>
+                <input
+                  ref={parksCsvRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={(e) => void handleImportParksCsv(e)}
+                  className="hidden"
+                />
+              </div>
             </div>
-            <div className="flex gap-2 mt-2">
+
+            <div className="border-t border-slate-200 dark:border-slate-800 pt-2 flex gap-1.5">
               <button
                 type="button"
                 onClick={() => contestFileRef.current?.click()}
-                className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
               >
-                <Upload className="h-3.5 w-3.5" />
+                <Upload className="h-3 w-3" />
                 <span>Load Contest JSON</span>
               </button>
               <button
@@ -422,9 +578,9 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
                     'application/json',
                   );
                 }}
-                className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3 w-3" />
                 <span>Export Rules JSON</span>
               </button>
               <input

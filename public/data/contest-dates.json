@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-12-21T04:17:15.820Z",
+  "source": "https://www.contestcalendar.com/calendar.rss",
+  "matchedOverrides": {},
+  "upcomingCount": 27,
+  "upcomingFeed": [
+    {
+      "title": "Run for the Bacon QRP Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h1ohd",
+      "description": "2300Z, Dec 20 to 0100Z, Dec 21",
+      "startUtc": "2026-12-20T23:00:00.000Z",
+      "endUtc": "2026-12-21T01:00:00.000Z"
+    },
+    {
+      "title": "K1USN Slow Speed Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hd9dl",
+      "description": "0000Z-0100Z, Dec 21"
+    },
+    {
+      "title": "ICWC Medium Speed Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hez4w",
+      "description": "1300Z-1400Z, Dec 21"
+    },
+    {
+      "title": "OK1WC Memorial (MWC)",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hhrez",
+      "description": "1630Z-1729Z, Dec 21"
+    },
+    {
+      "title": "ICWC Medium Speed Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hfu00",
+      "description": "1900Z-2000Z, Dec 21"
+    },
+    {
+      "title": "Worldwide Sideband Activity Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hitzk",
+      "description": "0100Z-0159Z, Dec 22"
+    },
+    {
+      "title": "ICWC Medium Speed Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hgwkw",
+      "description": "0300Z-0400Z, Dec 22"
+    },
+    {
+      "title": "Tuesday's Telegraphy Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hqrkk",
+      "description": "1930Z-2030Z, Dec 22"
+    },
+    {
+      "title": "SKCC Sprint",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h1w89",
+      "description": "0000Z-0200Z, Dec 23"
+    },
+    {
+      "title": "QRP Fox Hunt",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003im1wm",
+      "description": "0200Z-0330Z, Dec 23"
+    },
+    {
+      "title": "Phone Weekly Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hjwi9",
+      "description": "0230Z-0300Z, Dec 23"
+    },
+    {
+      "title": "A1Club AWT",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hkz6j",
+      "description": "1145Z-1300Z, Dec 23"
+    },
+    {
+      "title": "CWops Test (CWT)",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h96mq",
+      "description": "1300Z-1400Z, Dec 23"
+    },
+    {
+      "title": "Mini-Test 40",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hm1rb",
+      "description": "1700Z-1759Z, Dec 23"
+    },
+    {
+      "title": "Mini-Test 80",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hn4c8",
+      "description": "1800Z-1859Z, Dec 23"
+    },
+    {
+      "title": "CWops Test (CWT)",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003ha97m",
+      "description": "1900Z-2000Z, Dec 23"
+    },
+    {
+      "title": "CWops Test (CWT)",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hbbsi",
+      "description": "0300Z-0400Z, Dec 24"
+    },
+    {
+      "title": "CWops Test (CWT)",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hcede",
+      "description": "0700Z-0800Z, Dec 24"
+    },
+    {
+      "title": "NCCC FT4 Sprint",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hp1t1",
+      "description": "0100Z-0130Z, Dec 25"
+    },
+    {
+      "title": "Weekly RTTY Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hpwoh",
+      "description": "0145Z-0215Z, Dec 25"
+    },
+    {
+      "title": "NCCC Sprint",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003ho6ek",
+      "description": "0230Z-0300Z, Dec 25"
+    },
+    {
+      "title": "K1USN Slow Speed Test",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003hebyh",
+      "description": "2000Z-2100Z, Dec 25"
+    },
+    {
+      "title": "DARC Christmas Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h5qya",
+      "description": "0830Z-1059Z, Dec 26"
+    },
+    {
+      "title": "Stew Perry Topband Challenge",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h7oe7",
+      "description": "1500Z, Dec 26 to 1500Z, Dec 27",
+      "startUtc": "2026-12-26T15:00:00.000Z",
+      "endUtc": "2026-12-27T15:00:00.000Z"
+    },
+    {
+      "title": "Original QRP Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h7191",
+      "description": "1500Z, Dec 26 to 1500Z, Dec 27",
+      "startUtc": "2026-12-26T15:00:00.000Z",
+      "endUtc": "2026-12-27T15:00:00.000Z"
+    },
+    {
+      "title": "RAC Winter Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003dhxkt",
+      "description": "0000Z-2359Z, Dec 27"
+    },
+    {
+      "title": "RAEM Contest",
+      "link": "https://www.contestcalendar.com/weeklycontdetails.php?ref=003h7goh",
+      "description": "0000Z-1159Z, Dec 27"
+    }
+  ]
+}

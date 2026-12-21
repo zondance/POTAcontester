@@ -11,7 +11,21 @@ import {
   parseParkList,
 } from '../engine/bands';
 import { evaluateContestWindow, parseContestExchange } from '../engine/contestEngine';
+import {
+  applyScheduledYearToContest,
+  fetchContestDatesManifest,
+  type Wa7bnmDatesManifest,
+} from '../engine/contestSchedule';
 import { lookupCallsign, type EnrichedCallbookResult } from '../services/callbookService';
+import {
+  getParksCatalogMeta,
+  importParksFromCsvText,
+  lookupParkOffline,
+  lookupParksOffline,
+  syncParksFromBundledJson,
+  type EnrichedParkLookup,
+  type ParksCatalogMeta,
+} from '../services/potaParksService';
 import { rigBridge, type RigBridgeType } from '../services/rigBridge';
 import type {
   ActivationSession,
@@ -32,6 +46,12 @@ interface LoggerState {
   initialized: boolean;
   session: ActivationSession | null;
   contest: ContestDefinition | null;
+  contests: ContestDefinition[];
+
+  // Offline Reference Data (POTA Parks + WA7BNM Dates)
+  parksCatalogMeta: ParksCatalogMeta;
+  parksSyncing: boolean;
+  datesManifest: Wa7bnmDatesManifest | null;
 
   // Theme & Layout
   theme: ThemeMode;
@@ -62,10 +82,11 @@ interface LoggerState {
   entryNotes: string;
   entryError: string | null;
 
-  // Callsign Lookup Strip
+  // Live Callsign & P2P Park Lookup Strip
   enableOnlineHamDb: boolean;
   lookupResult: EnrichedCallbookResult | null;
   lookupLoading: boolean;
+  theirParkLookups: EnrichedParkLookup[];
 
   // Main Log Table UI
   logFilter: LogFilterType;
@@ -88,11 +109,17 @@ interface LoggerState {
   setFreqKhz: (freqKhz: number) => void;
   connectRig: (type: RigBridgeType, wsUrl?: string) => void;
 
-  // Session & Contest Config
+  // Session, Contest Library & Reference Sync
   updateSession: (patch: Partial<ActivationSession>) => Promise<void>;
   updateContest: (contest: ContestDefinition) => Promise<void>;
+  switchContest: (contestId: string) => Promise<void>;
+  applyContestYearSchedule: (year: number) => Promise<void>;
+  syncContestDatesFromManifest: () => Promise<string>;
+  syncParksCatalog: (force?: boolean) => Promise<ParksCatalogMeta>;
+  importParksCsv: (csvText: string) => Promise<ParksCatalogMeta>;
   setRolloverOverride: (override: RolloverOverride) => Promise<void>;
-  addMyPark: (ref: string, name?: string) => Promise<string | null>;
+  addMyPark: (ref: string, options?: { name?: string; applyGridAndState?: boolean }) => Promise<string | null>;
+  applyParkLocationToStation: (ref: string) => Promise<boolean>;
   removeMyPark: (ref: string) => Promise<void>;
   scheduleTestRolloverInSeconds: (seconds: number) => Promise<void>;
   resetLiveContestWindow: () => Promise<void>;
@@ -116,6 +143,7 @@ interface LoggerState {
 }
 
 let lookupSeq = 0;
+let parkLookupSeq = 0;
 
 function readInitialTheme(): ThemeMode {
   try {
@@ -141,6 +169,11 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
   initialized: false,
   session: null,
   contest: null,
+  contests: [],
+
+  parksCatalogMeta: { count: 0, lastSyncedUtc: null, source: null, scope: null },
+  parksSyncing: false,
+  datesManifest: null,
 
   theme: readInitialTheme(),
   activeInlinePanel: 'NONE',
@@ -170,6 +203,7 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
   enableOnlineHamDb: false,
   lookupResult: null,
   lookupLoading: false,
+  theirParkLookups: [],
 
   logFilter: 'ALL',
   logSearch: '',
@@ -178,17 +212,36 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
 
   async init() {
     applyThemeToDom(get().theme);
-    const { session, contest } = await dexieLogRepository.ensureInitialized();
+    const { session, contest, contests } = await dexieLogRepository.ensureInitialized();
     const nowMs = Date.now() + get().clockOffsetMs;
     const win = evaluateContestWindow(contest, nowMs, session.rolloverOverride);
+    const existingMeta = await getParksCatalogMeta();
+
     set({
       initialized: true,
       session,
       contest,
+      contests,
+      parksCatalogMeta: existingMeta,
       nowMs,
       lastEffectiveMode: win.effectiveLogMode,
-      multipliersCollapsed: win.effectiveLogMode === 'POTA_ONLY',
+      multipliersCollapsed: win.effectiveLogMode === 'POTA_ONLY' || Boolean(contest.isPotaOnlyPreset),
     });
+
+    // Background seed of offline POTA parks catalog (only runs when empty)
+    if (existingMeta.count === 0) {
+      set({ parksSyncing: true });
+      syncParksFromBundledJson(false)
+        .then((meta) => set({ parksCatalogMeta: meta, parksSyncing: false }))
+        .catch(() => set({ parksSyncing: false }));
+    }
+
+    // Background load of WA7BNM synced contest dates manifest
+    fetchContestDatesManifest(false)
+      .then((manifest) => {
+        if (manifest) set({ datesManifest: manifest });
+      })
+      .catch(() => {});
   },
 
   tickClock() {
@@ -202,7 +255,6 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
     const win = evaluateContestWindow(state.contest, nowMs, state.session.rolloverOverride);
     const prev = state.lastEffectiveMode;
 
-    // Detect exact automatic rollover from Contest+POTA -> POTA-Only
     if (
       prev === 'CONTEST_POTA' &&
       win.effectiveLogMode === 'POTA_ONLY' &&
@@ -217,7 +269,6 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       return;
     }
 
-    // Detect transition from Pre-Contest/Break -> Contest Active
     if (
       prev === 'POTA_ONLY' &&
       win.effectiveLogMode === 'CONTEST_POTA' &&
@@ -315,14 +366,115 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
 
   async updateContest(contest) {
     await dexieLogRepository.saveContest(contest);
+    const contests = await dexieLogRepository.listContests();
     const session = get().session;
     const nowMs = Date.now() + get().clockOffsetMs;
     const win = session ? evaluateContestWindow(contest, nowMs, session.rolloverOverride) : null;
     set({
       contest,
+      contests,
       lastEffectiveMode: win?.effectiveLogMode ?? get().lastEffectiveMode,
-      multipliersCollapsed: win ? win.effectiveLogMode === 'POTA_ONLY' : get().multipliersCollapsed,
+      multipliersCollapsed: win
+        ? win.effectiveLogMode === 'POTA_ONLY' || Boolean(contest.isPotaOnlyPreset)
+        : get().multipliersCollapsed,
     });
+  },
+
+  async switchContest(contestId) {
+    const state = get();
+    if (!state.session) return;
+    const target = await dexieLogRepository.getContest(contestId);
+    if (!target) return;
+
+    const autoLoc =
+      state.session.myState.toUpperCase() === target.homeState.toUpperCase()
+        ? 'IN_STATE'
+        : 'OUT_OF_STATE';
+
+    const updatedSession: ActivationSession = {
+      ...state.session,
+      contestId: target.id,
+      operatorLocationType: autoLoc,
+      updatedAtUtc: new Date().toISOString(),
+    };
+    await dexieLogRepository.saveSession(updatedSession);
+    const nowMs = Date.now() + state.clockOffsetMs;
+    const win = evaluateContestWindow(target, nowMs, updatedSession.rolloverOverride);
+    set({
+      session: updatedSession,
+      contest: target,
+      lastEffectiveMode: win.effectiveLogMode,
+      multipliersCollapsed: win.effectiveLogMode === 'POTA_ONLY' || Boolean(target.isPotaOnlyPreset),
+      rolloverBanner: null,
+    });
+  },
+
+  async applyContestYearSchedule(year) {
+    const state = get();
+    if (!state.contest) return;
+    const override = state.datesManifest?.matchedOverrides[state.contest.id];
+    const overrideYear = override ? new Date(override.startUtc).getUTCFullYear() : null;
+    const updated = applyScheduledYearToContest(
+      state.contest,
+      year,
+      overrideYear === year ? override : undefined,
+    );
+    await state.updateContest(updated);
+  },
+
+  async syncContestDatesFromManifest() {
+    const manifest = await fetchContestDatesManifest(true);
+    if (!manifest) {
+      return 'Could not load /data/contest-dates.json (offline or missing).';
+    }
+    set({ datesManifest: manifest });
+
+    let appliedCount = 0;
+    const contests = await dexieLogRepository.listContests();
+    for (const c of contests) {
+      const match = manifest.matchedOverrides[c.id];
+      if (match) {
+        const updated: ContestDefinition = {
+          ...c,
+          window: {
+            startUtc: match.startUtc,
+            endUtc: match.endUtc,
+          },
+        };
+        await dexieLogRepository.saveContest(updated);
+        if (get().contest?.id === c.id) {
+          set({ contest: updated });
+        }
+        appliedCount++;
+      }
+    }
+    const refreshed = await dexieLogRepository.listContests();
+    set({ contests: refreshed });
+    return `Synced WA7BNM feed (${manifest.upcomingCount} upcoming events, ${appliedCount} direct schedule override${appliedCount === 1 ? '' : 's'}).`;
+  },
+
+  async syncParksCatalog(force = true) {
+    set({ parksSyncing: true });
+    try {
+      const meta = await syncParksFromBundledJson(force);
+      set({ parksCatalogMeta: meta, parksSyncing: false });
+      return meta;
+    } catch (err) {
+      set({ parksSyncing: false });
+      throw err;
+    }
+  },
+
+  async importParksCsv(csvText) {
+    set({ parksSyncing: true });
+    try {
+      const meta = await importParksFromCsvText(csvText);
+      set({ parksCatalogMeta: meta, parksSyncing: false });
+      return meta;
+    } catch (err) {
+      set({ parksSyncing: false });
+      throw err;
+    }
   },
 
   async setRolloverOverride(override) {
@@ -342,7 +494,7 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
     });
   },
 
-  async addMyPark(rawRef, name) {
+  async addMyPark(rawRef, options) {
     const state = get();
     if (!state.session) return 'No active session';
     const ref = rawRef.trim().toUpperCase();
@@ -355,9 +507,61 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
     if (state.session.activeMyParks.some((p) => p.ref === ref)) {
       return `${ref} is already active`;
     }
-    const nextParks: ParkReferenceConfig[] = [...state.session.activeMyParks, { ref, name }];
-    await state.updateSession({ activeMyParks: nextParks });
+
+    const offlinePark = await lookupParkOffline(ref, state.session.myGrid).catch(() => null);
+    const newPark: ParkReferenceConfig = {
+      ref,
+      name: options?.name ?? offlinePark?.name,
+      stateDesignator:
+        offlinePark && !offlinePark.isMultiState && offlinePark.states.length === 1
+          ? undefined
+          : undefined,
+    };
+
+    const patch: Partial<ActivationSession> = {
+      activeMyParks: [...state.session.activeMyParks, newPark],
+    };
+
+    if (options?.applyGridAndState && offlinePark) {
+      if (offlinePark.grid) patch.myGrid = offlinePark.grid;
+      if (offlinePark.states.length === 1) {
+        patch.myState = offlinePark.states[0];
+        if (state.contest) {
+          patch.operatorLocationType =
+            offlinePark.states[0].toUpperCase() === state.contest.homeState.toUpperCase()
+              ? 'IN_STATE'
+              : 'OUT_OF_STATE';
+        }
+      }
+    }
+
+    await state.updateSession(patch);
     return null;
+  },
+
+  async applyParkLocationToStation(ref) {
+    const state = get();
+    if (!state.session) return false;
+    const park = await lookupParkOffline(ref, state.session.myGrid).catch(() => null);
+    if (!park) return false;
+
+    const patch: Partial<ActivationSession> = {};
+    if (park.grid) patch.myGrid = park.grid;
+    if (park.states.length === 1) {
+      patch.myState = park.states[0];
+      if (state.contest) {
+        patch.operatorLocationType =
+          park.states[0].toUpperCase() === state.contest.homeState.toUpperCase()
+            ? 'IN_STATE'
+            : 'OUT_OF_STATE';
+      }
+    }
+    // Also backfill official name on the active park pill if missing
+    patch.activeMyParks = state.session.activeMyParks.map((p) =>
+      p.ref === park.ref ? { ...p, name: park.name } : p,
+    );
+    await state.updateSession(patch);
+    return true;
   },
 
   async removeMyPark(ref) {
@@ -385,8 +589,10 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       updatedAtUtc: new Date().toISOString(),
     };
     await dexieLogRepository.saveSession(updatedSession);
+    const contests = await dexieLogRepository.listContests();
     set({
       contest: updatedContest,
+      contests,
       session: updatedSession,
       clockOffsetMs: 0,
       nowMs: now,
@@ -408,8 +614,10 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       },
     };
     await dexieLogRepository.saveContest(updatedContest);
+    const contests = await dexieLogRepository.listContests();
     set({
       contest: updatedContest,
+      contests,
       clockOffsetMs: 0,
       nowMs: now,
       lastEffectiveMode: 'CONTEST_POTA',
@@ -438,11 +646,26 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
         set({ lookupResult: result, lookupLoading: false });
       });
     }
+
+    if (field === 'entryTheirParks') {
+      const parsed = parseParkList(normalized);
+      const myGrid = get().session?.myGrid ?? '';
+      const seqId = ++parkLookupSeq;
+      if (parsed.valid.length === 0) {
+        set({ theirParkLookups: [] });
+        return;
+      }
+      void lookupParksOffline(parsed.valid, myGrid).then((results) => {
+        if (seqId !== parkLookupSeq) return;
+        set({ theirParkLookups: results });
+      });
+    }
   },
 
   clearEntryForm() {
     const rst = defaultRstForMode(get().mode);
     lookupSeq += 1;
+    parkLookupSeq += 1;
     set({
       entryCallsign: '',
       entryRstSent: rst,
@@ -453,6 +676,7 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       entryError: null,
       lookupResult: null,
       lookupLoading: false,
+      theirParkLookups: [],
     });
   },
 
@@ -478,6 +702,7 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       return false;
     }
 
+    const primaryP2pPark = state.theirParkLookups[0];
     const rstDefault = defaultRstForMode(state.mode);
     const rstSent = state.entryRstSent.trim() || rstDefault;
     const rstRcvd = state.entryRstRcvd.trim() || rstDefault;
@@ -511,11 +736,11 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       theirParks: parsedTheirParks.valid,
       isP2P: parsedTheirParks.valid.length > 0,
       name: state.lookupResult?.name,
-      grid: state.lookupResult?.grid,
-      state: state.lookupResult?.state,
+      grid: state.lookupResult?.grid ?? primaryP2pPark?.grid,
+      state: state.lookupResult?.state ?? (primaryP2pPark?.states.length === 1 ? primaryP2pPark.states[0] : undefined),
       county: state.lookupResult?.county,
-      bearingDeg: state.lookupResult?.bearingDeg,
-      distanceKm: state.lookupResult?.distanceKm,
+      bearingDeg: state.lookupResult?.bearingDeg ?? primaryP2pPark?.bearingDeg,
+      distanceKm: state.lookupResult?.distanceKm ?? primaryP2pPark?.distanceKm,
       notes: state.entryNotes.trim() || undefined,
       createdAtUtc: timestampUtc,
       updatedAtUtc: timestampUtc,

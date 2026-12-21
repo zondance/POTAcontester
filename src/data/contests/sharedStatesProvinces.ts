@@ -1,0 +1,91 @@
+import type { AdifMode, ContestModeGroup, StateProvinceMultiplierItem } from '../../types/models';
+
+export const STANDARD_MODE_GROUP_MAPPING: Record<AdifMode, ContestModeGroup> = {
+  CW: 'CW',
+  SSB: 'PH',
+  FM: 'PH',
+  AM: 'PH',
+  RTTY: 'DIG',
+  PSK: 'DIG',
+  FT8: 'DIG',
+  FT4: 'DIG',
+  MFSK: 'DIG',
+  DATA: 'DIG',
+};
+
+export const US_CA_STATES_PROVINCES: StateProvinceMultiplierItem[] = [
+  { code: 'CO', name: 'Colorado', region: 'US', callArea: '0' },
+  { code: 'IA', name: 'Iowa', region: 'US', callArea: '0' },
+  { code: 'KS', name: 'Kansas', region: 'US', callArea: '0' },
+  { code: 'MN', name: 'Minnesota', region: 'US', callArea: '0' },
+  { code: 'MO', name: 'Missouri', region: 'US', callArea: '0' },
+  { code: 'NE', name: 'Nebraska', region: 'US', callArea: '0' },
+  { code: 'ND', name: 'North Dakota', region: 'US', callArea: '0' },
+  { code: 'SD', name: 'South Dakota', region: 'US', callArea: '0' },
+
+  { code: 'CT', name: 'Connecticut', region: 'US', callArea: '1' },
+  { code: 'ME', name: 'Maine', region: 'US', callArea: '1' },
+  { code: 'MA', name: 'Massachusetts', region: 'US', callArea: '1' },
+  { code: 'NH', name: 'New Hampshire', region: 'US', callArea: '1' },
+  { code: 'RI', name: 'Rhode Island', region: 'US', callArea: '1' },
+  { code: 'VT', name: 'Vermont', region: 'US', callArea: '1' },
+
+  { code: 'NJ', name: 'New Jersey', region: 'US', callArea: '2' },
+  { code: 'NY', name: 'New York', region: 'US', callArea: '2' },
+
+  { code: 'DE', name: 'Delaware', region: 'US', callArea: '3' },
+  { code: 'MD', name: 'Maryland', region: 'US', callArea: '3' },
+  { code: 'PA', name: 'Pennsylvania', region: 'US', callArea: '3' },
+  { code: 'DC', name: 'District of Columbia', region: 'US', callArea: '3' },
+
+  { code: 'AL', name: 'Alabama', region: 'US', callArea: '4' },
+  { code: 'FL', name: 'Florida', region: 'US', callArea: '4' },
+  { code: 'GA', name: 'Georgia', region: 'US', callArea: '4' },
+  { code: 'KY', name: 'Kentucky', region: 'US', callArea: '4' },
+  { code: 'NC', name: 'North Carolina', region: 'US', callArea: '4' },
+  { code: 'SC', name: 'South Carolina', region: 'US', callArea: '4' },
+  { code: 'TN', name: 'Tennessee', region: 'US', callArea: '4' },
+  { code: 'VA', name: 'Virginia', region: 'US', callArea: '4' },
+
+  { code: 'AR', name: 'Arkansas', region: 'US', callArea: '5' },
+  { code: 'LA', name: 'Louisiana', region: 'US', callArea: '5' },
+  { code: 'MS', name: 'Mississippi', region: 'US', callArea: '5' },
+  { code: 'NM', name: 'New Mexico', region: 'US', callArea: '5' },
+  { code: 'OK', name: 'Oklahoma', region: 'US', callArea: '5' },
+  { code: 'TX', name: 'Texas', region: 'US', callArea: '5' },
+
+  { code: 'CA', name: 'California', region: 'US', callArea: '6' },
+  { code: 'HI', name: 'Hawaii', region: 'US', callArea: '6' },
+
+  { code: 'AK', name: 'Alaska', region: 'US', callArea: '7' },
+  { code: 'AZ', name: 'Arizona', region: 'US', callArea: '7' },
+  { code: 'ID', name: 'Idaho', region: 'US', callArea: '7' },
+  { code: 'MT', name: 'Montana', region: 'US', callArea: '7' },
+  { code: 'NV', name: 'Nevada', region: 'US', callArea: '7' },
+  { code: 'OR', name: 'Oregon', region: 'US', callArea: '7' },
+  { code: 'UT', name: 'Utah', region: 'US', callArea: '7' },
+  { code: 'WA', name: 'Washington', region: 'US', callArea: '7' },
+  { code: 'WY', name: 'Wyoming', region: 'US', callArea: '7' },
+
+  { code: 'MI', name: 'Michigan', region: 'US', callArea: '8' },
+  { code: 'OH', name: 'Ohio', region: 'US', callArea: '8' },
+  { code: 'WV', name: 'West Virginia', region: 'US', callArea: '8' },
+
+  { code: 'IL', name: 'Illinois', region: 'US', callArea: '9' },
+  { code: 'IN', name: 'Indiana', region: 'US', callArea: '9' },
+  { code: 'WI', name: 'Wisconsin', region: 'US', callArea: '9' },
+
+  { code: 'AB', name: 'Alberta', region: 'CA', callArea: 'VE' },
+  { code: 'BC', name: 'British Columbia', region: 'CA', callArea: 'VE' },
+  { code: 'MB', name: 'Manitoba', region: 'CA', callArea: 'VE' },
+  { code: 'NB', name: 'New Brunswick', region: 'CA', callArea: 'VE' },
+  { code: 'NL', name: 'Newfoundland & Labrador', region: 'CA', callArea: 'VE', aliases: ['NF', 'LB'] },
+  { code: 'NS', name: 'Nova Scotia', region: 'CA', callArea: 'VE' },
+  { code: 'NT', name: 'Northwest Territories', region: 'CA', callArea: 'VE' },
+  { code: 'NU', name: 'Nunavut', region: 'CA', callArea: 'VE' },
+  { code: 'ON', name: 'Ontario', region: 'CA', callArea: 'VE' },
+  { code: 'PE', name: 'Prince Edward Island', region: 'CA', callArea: 'VE', aliases: ['PEI'] },
+  { code: 'QC', name: 'Quebec', region: 'CA', callArea: 'VE', aliases: ['PQ'] },
+  { code: 'SK', name: 'Saskatchewan', region: 'CA', callArea: 'VE' },
+  { code: 'YT', name: 'Yukon', region: 'CA', callArea: 'VE', aliases: ['YU'] },
+];

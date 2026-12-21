@@ -1,5 +1,5 @@
 import { db } from './database';
-import waSalmonRunRaw from '../data/contests/wa-salmon-run.json';
+import { BUNDLED_CONTESTS, WA_SALMON_RUN } from '../data/contests';
 import type {
   ActivationSession,
   CallbookCacheEntry,
@@ -7,10 +7,14 @@ import type {
   QsoRecord,
 } from '../types/models';
 
-export const DEFAULT_CONTEST: ContestDefinition = waSalmonRunRaw as ContestDefinition;
+export const DEFAULT_CONTEST: ContestDefinition = WA_SALMON_RUN;
 
 export interface LogRepository {
-  ensureInitialized(): Promise<{ session: ActivationSession; contest: ContestDefinition }>;
+  ensureInitialized(): Promise<{
+    session: ActivationSession;
+    contest: ContestDefinition;
+    contests: ContestDefinition[];
+  }>;
   getSession(sessionId: string): Promise<ActivationSession | undefined>;
   saveSession(session: ActivationSession): Promise<void>;
   getContest(contestId: string): Promise<ContestDefinition | undefined>;
@@ -27,12 +31,6 @@ export interface LogRepository {
   importBackupJson(json: string): Promise<{ session: ActivationSession; importedCount: number }>;
 }
 
-/**
- * Create a fresh default session anchored around N7URH in Washington State
- * with a 2-fer POTA activation and a live contest window starting shortly before now
- * (or aligned to the contest JSON). We keep the default WA Salmon Run window configurable
- * so operators can also test live rollover immediately.
- */
 export function createDefaultSession(contestId: string): ActivationSession {
   const now = new Date().toISOString();
   return {
@@ -46,8 +44,8 @@ export function createDefaultSession(contestId: string): ActivationSession {
     myState: 'WA',
     myCountyExchanges: ['KING'],
     activeMyParks: [
-      { ref: 'US-0001', name: 'Mount Rainier NP' },
-      { ref: 'US-0002', name: 'Olympic NP' },
+      { ref: 'US-0001', name: 'Mount Rainier National Park' },
+      { ref: 'US-0002', name: 'Olympic National Park' },
     ],
     contestId,
     operatorLocationType: 'IN_STATE',
@@ -65,31 +63,31 @@ export function createDefaultSession(contestId: string): ActivationSession {
   };
 }
 
-/**
- * Create a live-playable demo contest definition whose UTC window is active right now
- * (started 1 hour ago, ends 2 hours from now) alongside the official WA Salmon Run schedule,
- * OR keep the official WA Salmon Run definition with an easy "Set Live Test Window" button.
- */
-function buildInitialContest(): ContestDefinition {
+function buildLiveDemoWaContest(): ContestDefinition {
   const nowMs = Date.now();
-  const startUtc = new Date(nowMs - 60 * 60 * 1000).toISOString();
-  const endUtc = new Date(nowMs + 2 * 60 * 60 * 1000).toISOString();
   return {
-    ...DEFAULT_CONTEST,
+    ...WA_SALMON_RUN,
     window: {
-      startUtc,
-      endUtc,
+      startUtc: new Date(nowMs - 60 * 60 * 1000).toISOString(),
+      endUtc: new Date(nowMs + 2 * 60 * 60 * 1000).toISOString(),
     },
   };
 }
 
 export const dexieLogRepository: LogRepository = {
   async ensureInitialized() {
-    let contest = await db.contests.get(DEFAULT_CONTEST.id);
-    if (!contest) {
-      contest = buildInitialContest();
-      await db.contests.put(contest);
+    // Seed any bundled contests that don't yet exist in IndexedDB (preserving user edits/imports)
+    for (const bundled of BUNDLED_CONTESTS) {
+      const exists = await db.contests.get(bundled.id);
+      if (!exists) {
+        await db.contests.put(
+          bundled.id === WA_SALMON_RUN.id ? buildLiveDemoWaContest() : bundled,
+        );
+      }
     }
+
+    const contests = await db.contests.toArray();
+    const defaultContest = contests.find((c) => c.id === WA_SALMON_RUN.id) ?? contests[0];
 
     const activeSessionSetting = await db.settings.get('activeSessionId');
     let session: ActivationSession | undefined;
@@ -101,14 +99,21 @@ export const dexieLogRepository: LogRepository = {
       if (existing) {
         session = existing;
       } else {
-        session = createDefaultSession(contest.id);
+        session = createDefaultSession(defaultContest.id);
         await db.sessions.put(session);
       }
       await db.settings.put({ key: 'activeSessionId', value: session.id });
     }
 
-    const sessionContest = (await db.contests.get(session.contestId)) ?? contest;
-    return { session, contest: sessionContest };
+    // Handle migration from legacy "wa-salmon-run-2026" id if present
+    let sessionContest = await db.contests.get(session.contestId);
+    if (!sessionContest) {
+      sessionContest = defaultContest;
+      session = { ...session, contestId: defaultContest.id };
+      await db.sessions.put(session);
+    }
+
+    return { session, contest: sessionContest, contests };
   },
 
   async getSession(sessionId) {

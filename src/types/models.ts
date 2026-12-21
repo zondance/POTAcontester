@@ -145,6 +145,19 @@ export interface StateProvinceMultiplierItem extends MultiplierItem {
   callArea: CallArea;
 }
 
+export interface ContestScheduleRule {
+  ruleDescription: string;
+  month: number;            // 1..12
+  nthWeekend: number;       // 1..4 (or -1 for last)
+  fullWeekend?: boolean;    // true => Saturday & Sunday both fall in `month`
+  startDayOffset?: number;  // 0 = Saturday (default), 1 = Sunday
+  startHourUtc: number;
+  startMinuteUtc?: number;
+  durationHours: number;
+  breakStartHourUtc?: number;
+  breakDurationHours?: number;
+}
+
 export interface ContestDefinition {
   schemaVersion: 1;
   id: string;
@@ -152,6 +165,8 @@ export interface ContestDefinition {
   shortName: string;
   cabrilloContestName: string;
   homeState: string;
+  isPotaOnlyPreset?: boolean;
+  schedule?: ContestScheduleRule;
 
   window: {
     startUtc: string;
@@ -203,6 +218,18 @@ export interface ContestDefinition {
     qsoLineFormat: 'STATE_QSO_PARTY_STANDARD';
     defaultSentRstByModeGroup: Record<ContestModeGroup, string>;
   };
+}
+
+export interface PotaParkRecord {
+  ref: string;           // Primary key uppercase, e.g. "US-0001"
+  name: string;          // Official park name, e.g. "Mount Rainier National Park"
+  locationDesc: string;  // Raw POTA location string, e.g. "US-WA" or "US-OR,US-WA"
+  states: string[];      // Extracted subdivision codes, e.g. ["WA"] or ["OR", "WA"]
+  isMultiState: boolean; // True when park spans 2+ states/provinces
+  program: string;       // Country/program prefix, e.g. "US", "CA"
+  grid?: string;         // Maidenhead locator, e.g. "CN96du"
+  lat?: number | null;
+  lon?: number | null;
 }
 
 export interface SettingRecord {

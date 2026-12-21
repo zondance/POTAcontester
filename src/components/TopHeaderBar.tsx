@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Clock,
+  Crosshair,
   Download,
   Moon,
   Plus,
@@ -15,9 +16,11 @@ import {
   PRIMARY_MODES,
   formatCountdown,
   formatUtcClock,
+  isValidParkRef,
   parseFrequencyInputToKhz,
 } from '../engine/bands';
 import type { ContestWindowState } from '../engine/contestEngine';
+import { lookupParkOffline, type EnrichedParkLookup } from '../services/potaParksService';
 import type { RigBridgeType } from '../services/rigBridge';
 import { useLoggerStore } from '../store/useLoggerStore';
 import type { AdifMode, Band, RolloverOverride } from '../types/models';
@@ -38,6 +41,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
   const rigType = useLoggerStore((s) => s.rigType);
   const rigConnected = useLoggerStore((s) => s.rigConnected);
   const rigStatusMessage = useLoggerStore((s) => s.rigStatusMessage);
+  const parksCatalogMeta = useLoggerStore((s) => s.parksCatalogMeta);
 
   const setBand = useLoggerStore((s) => s.setBand);
   const setMode = useLoggerStore((s) => s.setMode);
@@ -45,6 +49,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
   const connectRig = useLoggerStore((s) => s.connectRig);
   const setRolloverOverride = useLoggerStore((s) => s.setRolloverOverride);
   const addMyPark = useLoggerStore((s) => s.addMyPark);
+  const applyParkLocationToStation = useLoggerStore((s) => s.applyParkLocationToStation);
   const removeMyPark = useLoggerStore((s) => s.removeMyPark);
   const toggleTheme = useLoggerStore((s) => s.toggleTheme);
   const setInlinePanel = useLoggerStore((s) => s.setInlinePanel);
@@ -52,7 +57,25 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
   const [freqDraft, setFreqDraft] = useState<string | null>(null);
   const [addingPark, setAddingPark] = useState(false);
   const [parkDraft, setParkDraft] = useState('');
+  const [parkPreview, setParkPreview] = useState<EnrichedParkLookup | null>(null);
+  const [prefillStation, setPrefillStation] = useState(true);
   const [parkError, setParkError] = useState<string | null>(null);
+
+  // Instant offline park lookup as the operator types a park ref
+  useEffect(() => {
+    let cancelled = false;
+    const ref = parkDraft.trim().toUpperCase();
+    if (!addingPark || !isValidParkRef(ref)) {
+      setParkPreview(null);
+      return;
+    }
+    void lookupParkOffline(ref, session?.myGrid).then((found) => {
+      if (!cancelled) setParkPreview(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [addingPark, parkDraft, session?.myGrid]);
 
   if (!session || !contest) return null;
 
@@ -69,11 +92,15 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
 
   const handleAddPark = async (e: React.FormEvent) => {
     e.preventDefault();
-    const err = await addMyPark(parkDraft);
+    const err = await addMyPark(parkDraft, {
+      name: parkPreview?.name,
+      applyGridAndState: prefillStation,
+    });
     if (err) {
       setParkError(err);
     } else {
       setParkDraft('');
+      setParkPreview(null);
       setParkError(null);
       setAddingPark(false);
     }
@@ -88,7 +115,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
           <button
             type="button"
             onClick={() => setInlinePanel('STATION_CONFIG')}
-            title="Configure Station, Grid, Sent County & Contest Window"
+            title="Configure Station, Grid, Sent County & Contest Rules"
             className="flex items-center gap-1.5 rounded bg-slate-900 dark:bg-emerald-500/20 px-2.5 py-1 text-sm font-bold tracking-wider text-white dark:text-emerald-300 border border-slate-700 dark:border-emerald-500/40 hover:opacity-90 font-mono-ham"
           >
             <Radio className="h-3.5 w-3.5" />
@@ -182,8 +209,11 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
             <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">UTC</span>
           </div>
 
-          <div
-            className={`flex items-center gap-2 rounded border px-2.5 py-0.5 text-xs font-bold ${
+          <button
+            type="button"
+            onClick={() => setInlinePanel('STATION_CONFIG')}
+            title="Click to switch Contest / State QSO Party or adjust UTC window"
+            className={`flex items-center gap-2 rounded border px-2.5 py-0.5 text-xs font-bold hover:opacity-90 ${
               isDual
                 ? 'border-emerald-500/50 bg-emerald-600 text-white dark:bg-emerald-500/20 dark:text-emerald-300'
                 : 'border-amber-500/50 bg-amber-500 text-slate-950 dark:bg-amber-500/20 dark:text-amber-300'
@@ -198,7 +228,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
                 {formatCountdown(windowState.msUntilTransition)})
               </span>
             )}
-          </div>
+          </button>
 
           {/* Manual Override Selector */}
           <select
@@ -257,7 +287,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
         </div>
       </div>
 
-      {/* Row 2: Active My Park(s) Selector (1-4 simultaneous parks) */}
+      {/* Row 2: Active My Park(s) Selector (1-4 simultaneous parks) with Offline Park Prefill */}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-slate-200 dark:border-slate-800 pt-1.5 text-xs">
         <div className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
           <Trees className="h-3.5 w-3.5" />
@@ -276,12 +306,20 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
             className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 font-mono-ham text-[11px] font-bold text-emerald-800 dark:text-emerald-300"
           >
             <span>{p.ref}</span>
-            {p.name && <span className="font-sans font-normal opacity-75">({p.name})</span>}
+            {p.name && <span className="font-sans font-normal opacity-80 max-w-[180px] truncate">({p.name})</span>}
+            <button
+              type="button"
+              onClick={() => void applyParkLocationToStation(p.ref)}
+              title={`Prefill My Grid & State from ${p.ref} offline park record`}
+              className="rounded-full p-0.5 hover:bg-emerald-200 dark:hover:bg-emerald-800"
+            >
+              <Crosshair className="h-2.5 w-2.5" />
+            </button>
             <button
               type="button"
               onClick={() => void removeMyPark(p.ref)}
               title={`Remove ${p.ref} from subsequent QSOs`}
-              className="ml-0.5 rounded-full p-0.5 hover:bg-emerald-200 dark:hover:bg-emerald-800"
+              className="rounded-full p-0.5 hover:bg-emerald-200 dark:hover:bg-emerald-800"
             >
               <X className="h-2.5 w-2.5" />
             </button>
@@ -303,7 +341,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
         )}
 
         {addingPark && (
-          <form onSubmit={(e) => void handleAddPark(e)} className="inline-flex items-center gap-1">
+          <form onSubmit={(e) => void handleAddPark(e)} className="inline-flex flex-wrap items-center gap-1.5">
             <input
               type="text"
               autoFocus
@@ -312,9 +350,30 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
                 setParkDraft(e.target.value.toUpperCase());
                 setParkError(null);
               }}
-              placeholder="US-0003"
+              placeholder="US-3159"
               className="w-24 rounded border border-emerald-500 bg-white dark:bg-slate-950 px-1.5 py-0.5 font-mono-ham text-xs uppercase text-slate-900 dark:text-white focus:outline-none"
             />
+            {parkPreview && (
+              <span className="inline-flex items-center gap-1 rounded bg-emerald-100 dark:bg-emerald-900/60 px-1.5 py-0.5 text-[11px] text-emerald-900 dark:text-emerald-200">
+                <strong>{parkPreview.name}</strong>
+                <span className="font-mono-ham opacity-80">
+                  [{parkPreview.locationDesc}{parkPreview.grid ? ` • ${parkPreview.grid}` : ''}]
+                </span>
+                {parkPreview.isMultiState && (
+                  <span className="rounded bg-amber-500 px-1 text-[9px] font-bold text-slate-950">
+                    MULTI-STATE
+                  </span>
+                )}
+              </span>
+            )}
+            <label className="inline-flex items-center gap-1 text-[10px] text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prefillStation}
+                onChange={(e) => setPrefillStation(e.target.checked)}
+              />
+              <span>Prefill Grid/State</span>
+            </label>
             <button
               type="submit"
               className="rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
@@ -326,6 +385,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
               onClick={() => {
                 setAddingPark(false);
                 setParkDraft('');
+                setParkPreview(null);
                 setParkError(null);
               }}
               className="rounded border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-600 dark:text-slate-300"
@@ -342,11 +402,16 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = ({ windowState }) => {
             Grid: <strong className="font-mono-ham text-slate-700 dark:text-slate-200">{session.myGrid}</strong>
           </span>
           <span>
-            Type:{' '}
-            <strong className="text-slate-700 dark:text-slate-200">
-              {session.operatorLocationType === 'IN_STATE' ? `In-State (${contest.homeState})` : 'Out-of-State'}
-            </strong>
+            State: <strong className="font-mono-ham text-slate-700 dark:text-slate-200">{session.myState}</strong>
           </span>
+          {parksCatalogMeta.count > 0 && (
+            <span title={`Offline POTA Park Directory (${parksCatalogMeta.scope ?? 'LOCAL'})`}>
+              Parks DB:{' '}
+              <strong className="font-mono-ham text-emerald-700 dark:text-emerald-400">
+                {parksCatalogMeta.count.toLocaleString()}
+              </strong>
+            </span>
+          )}
         </div>
       </div>
     </header>
