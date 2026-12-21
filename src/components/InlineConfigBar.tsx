@@ -9,10 +9,12 @@ import {
   FileCode2,
   FileText,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Timer,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -47,6 +49,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
   const activeInlinePanel = useLoggerStore((s) => s.activeInlinePanel);
   const setInlinePanel = useLoggerStore((s) => s.setInlinePanel);
   const session = useLoggerStore((s) => s.session);
+  const sessions = useLoggerStore((s) => s.sessions);
   const contest = useLoggerStore((s) => s.contest);
   const contests = useLoggerStore((s) => s.contests);
   const parksCatalogMeta = useLoggerStore((s) => s.parksCatalogMeta);
@@ -56,6 +59,10 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
   const enableOnlineHamDb = useLoggerStore((s) => s.enableOnlineHamDb);
   const setEnableOnlineHamDb = useLoggerStore((s) => s.setEnableOnlineHamDb);
   const updateSession = useLoggerStore((s) => s.updateSession);
+  const startNewSession = useLoggerStore((s) => s.startNewSession);
+  const switchSession = useLoggerStore((s) => s.switchSession);
+  const deleteSession = useLoggerStore((s) => s.deleteSession);
+  const clearCurrentLog = useLoggerStore((s) => s.clearCurrentLog);
   const updateContest = useLoggerStore((s) => s.updateContest);
   const switchContest = useLoggerStore((s) => s.switchContest);
   const activateUpcomingEvent = useLoggerStore((s) => s.activateUpcomingEvent);
@@ -72,6 +79,7 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
   const [builtInOnly, setBuiltInOnly] = useState(false);
   const [upcomingSearch, setUpcomingSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [confirmResetLog, setConfirmResetLog] = useState(false);
   const contestFileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const parksCsvRef = useRef<HTMLInputElement>(null);
@@ -330,9 +338,106 @@ export const InlineConfigBar: React.FC<InlineConfigBarProps> = ({ qsos, contestS
       {activeInlinePanel === 'STATION_CONFIG' && (
         <div className="space-y-3">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          {/* Column 1: Station Identity */}
-          <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 space-y-2">
-            <div className="font-bold text-slate-800 dark:text-slate-200">Station &amp; Sent Exchange</div>
+          {/* Column 1: Session Management & Station Identity */}
+          <div className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 space-y-2.5">
+            <div className="space-y-1.5 pb-2 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800 dark:text-slate-200">Session &amp; Logbook</span>
+                <span className="font-mono-ham text-[10px] text-slate-500">
+                  {activeQsoCount} QSO{activeQsoCount === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              <label className="block">
+                <span className="text-[10px] uppercase text-slate-500">Session Name</span>
+                <input
+                  type="text"
+                  value={session.name}
+                  onChange={(e) => void updateSession({ name: e.target.value })}
+                  placeholder="e.g. WA Salmon Run — N7URH"
+                  className="mt-0.5 w-full rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-slate-900 dark:text-white text-xs"
+                />
+              </label>
+
+              {sessions.length > 1 && (
+                <label className="block">
+                  <span className="text-[10px] uppercase text-slate-500">Switch Session ({sessions.length})</span>
+                  <div className="flex gap-1.5 mt-0.5">
+                    <select
+                      value={session.id}
+                      onChange={(e) => void switchSession(e.target.value)}
+                      className="flex-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-slate-900 dark:text-white text-xs font-semibold"
+                    >
+                      {sessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.stationCallsign})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void deleteSession(session.id)}
+                      className="rounded border border-slate-300 dark:border-slate-700 p-1 text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      title="Delete current session and its QSOs"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </label>
+              )}
+
+              <div className="flex gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void startNewSession();
+                    setStatusMsg('Created brand new empty activation session.');
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded bg-sky-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                  title="Start a new activation logbook (previous logs stay saved in IndexedDB)"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>New Session</span>
+                </button>
+
+                {confirmResetLog ? (
+                  <div className="flex-1 inline-flex items-center justify-between gap-1 rounded border border-rose-500 bg-rose-50 dark:bg-rose-950/70 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:text-rose-200">
+                    <span>Clear {activeQsoCount} QSOs?</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await clearCurrentLog();
+                        setConfirmResetLog(false);
+                        setStatusMsg('Log reset: all QSOs cleared for this session.');
+                      }}
+                      className="rounded bg-rose-600 text-white px-1.5 py-0.5 hover:bg-rose-500"
+                    >
+                      Yes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetLog(false)}
+                      className="text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 rounded px-1"
+                    >
+                      No
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={activeQsoCount === 0}
+                    onClick={() => setConfirmResetLog(true)}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-rose-500 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-40"
+                    title="Clear / reset all QSOs in the active session"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Reset Log</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="font-bold text-slate-800 dark:text-slate-200 pt-0.5">Station &amp; Sent Exchange</div>
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="text-[10px] uppercase text-slate-500">Station Callsign</span>

@@ -50,6 +50,7 @@ export type LogFilterType = 'ALL' | 'CONTEST' | 'POTA_ONLY' | 'P2P';
 interface LoggerState {
   initialized: boolean;
   session: ActivationSession | null;
+  sessions: ActivationSession[];
   contest: ContestDefinition | null;
   contests: ContestDefinition[];
 
@@ -116,6 +117,11 @@ interface LoggerState {
 
   // Session, Contest Library & Reference Sync
   updateSession: (patch: Partial<ActivationSession>) => Promise<void>;
+  startNewSession: (name?: string) => Promise<ActivationSession>;
+  switchSession: (sessionId: string) => Promise<void>;
+  deleteSession: (sessionId: string) => Promise<void>;
+  renameSession: (name: string) => Promise<void>;
+  clearCurrentLog: () => Promise<number>;
   updateContest: (contest: ContestDefinition) => Promise<void>;
   switchContest: (contestId: string) => Promise<void>;
   activateUpcomingEvent: (event: Wa7bnmUpcomingEvent) => Promise<string>;
@@ -174,6 +180,7 @@ function applyThemeToDom(theme: ThemeMode) {
 export const useLoggerStore = create<LoggerState>((set, get) => ({
   initialized: false,
   session: null,
+  sessions: [],
   contest: null,
   contests: [],
 
@@ -218,7 +225,7 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
 
   async init() {
     applyThemeToDom(get().theme);
-    const { session, contest, contests } = await dexieLogRepository.ensureInitialized();
+    const { session, contest, contests, sessions } = await dexieLogRepository.ensureInitialized();
     const nowMs = Date.now() + get().clockOffsetMs;
     const win = evaluateContestWindow(contest, nowMs, session.rolloverOverride);
     const existingMeta = await getParksCatalogMeta();
@@ -226,6 +233,7 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
     set({
       initialized: true,
       session,
+      sessions,
       contest,
       contests,
       parksCatalogMeta: existingMeta,
@@ -367,7 +375,110 @@ export const useLoggerStore = create<LoggerState>((set, get) => ({
       updatedAtUtc: new Date().toISOString(),
     };
     await dexieLogRepository.saveSession(updated);
-    set({ session: updated });
+    const sessions = await dexieLogRepository.listSessions();
+    set({ session: updated, sessions });
+  },
+
+  async renameSession(name) {
+    const clean = name.trim();
+    if (!clean) return;
+    await get().updateSession({ name: clean });
+  },
+
+  async clearCurrentLog() {
+    const session = get().session;
+    if (!session) return 0;
+    const count = await dexieLogRepository.clearSessionQsos(session.id);
+    set({
+      editingQsoId: null,
+      lastDeletedQsoId: null,
+    });
+    get().clearEntryForm();
+    return count;
+  },
+
+  async startNewSession(name) {
+    const current = get().session;
+    const contest = get().contest;
+    const parkStr = current?.activeMyParks.map((p) => p.ref).join('+') || 'POTA';
+    const defaultName =
+      name?.trim() ||
+      `${current?.stationCallsign ?? 'N7URH'} @ ${parkStr} — ${new Date().toISOString().slice(0, 10)}`;
+
+    const newSession = await dexieLogRepository.createSession({
+      name: defaultName,
+      stationCallsign: current?.stationCallsign,
+      operatorCallsign: current?.operatorCallsign,
+      myGrid: current?.myGrid,
+      myState: current?.myState,
+      myCountyExchanges: current?.myCountyExchanges,
+      activeMyParks: current?.activeMyParks,
+      contestId: contest?.id ?? current?.contestId,
+      operatorLocationType: current?.operatorLocationType,
+      rolloverOverride: 'AUTO',
+      cabrilloMeta: current?.cabrilloMeta,
+    });
+
+    const sessions = await dexieLogRepository.listSessions();
+    const nowMs = Date.now() + get().clockOffsetMs;
+    const win = contest ? evaluateContestWindow(contest, nowMs, newSession.rolloverOverride) : null;
+
+    set({
+      session: newSession,
+      sessions,
+      lastEffectiveMode: win?.effectiveLogMode ?? get().lastEffectiveMode,
+      multipliersCollapsed:
+        win?.effectiveLogMode === 'POTA_ONLY' || Boolean(contest?.isPotaOnlyPreset),
+      editingQsoId: null,
+      lastDeletedQsoId: null,
+      rolloverBanner: null,
+    });
+    get().clearEntryForm();
+    return newSession;
+  },
+
+  async switchSession(sessionId) {
+    const target = await dexieLogRepository.getSession(sessionId);
+    if (!target) return;
+    await dexieLogRepository.saveSession(target); // updates activeSessionId
+    const { db } = await import('../db/database');
+    await db.settings.put({ key: 'activeSessionId', value: target.id });
+
+    let contest = await dexieLogRepository.getContest(target.contestId);
+    if (!contest) {
+      contest = get().contest ?? (await dexieLogRepository.listContests())[0];
+    }
+    const sessions = await dexieLogRepository.listSessions();
+    const nowMs = Date.now() + get().clockOffsetMs;
+    const win = contest ? evaluateContestWindow(contest, nowMs, target.rolloverOverride) : null;
+
+    set({
+      session: target,
+      sessions,
+      contest,
+      lastEffectiveMode: win?.effectiveLogMode ?? get().lastEffectiveMode,
+      multipliersCollapsed:
+        win?.effectiveLogMode === 'POTA_ONLY' || Boolean(contest?.isPotaOnlyPreset),
+      editingQsoId: null,
+      lastDeletedQsoId: null,
+      rolloverBanner: null,
+    });
+    get().clearEntryForm();
+  },
+
+  async deleteSession(sessionId) {
+    const current = get().session;
+    await dexieLogRepository.deleteSession(sessionId);
+    let sessions = await dexieLogRepository.listSessions();
+    if (sessions.length === 0) {
+      const fresh = await dexieLogRepository.createSession();
+      sessions = [fresh];
+    }
+    if (current?.id === sessionId) {
+      await get().switchSession(sessions[0].id);
+    } else {
+      set({ sessions });
+    }
   },
 
   async updateContest(contest) {

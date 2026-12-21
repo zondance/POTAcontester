@@ -37,8 +37,10 @@ export const MainLogTable: React.FC<MainLogTableProps> = ({ qsos, contestSummary
   const saveEditedQso = useLoggerStore((s) => s.saveEditedQso);
   const deleteQso = useLoggerStore((s) => s.deleteQso);
   const undoLastDelete = useLoggerStore((s) => s.undoLastDelete);
+  const clearCurrentLog = useLoggerStore((s) => s.clearCurrentLog);
 
   const [draft, setDraft] = useState<InlineEditDraft | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const activeQsos = useMemo(() => {
     const query = logSearch.trim().toUpperCase();
@@ -147,6 +149,44 @@ export const MainLogTable: React.FC<MainLogTableProps> = ({ qsos, contestSummary
         </div>
 
         <div className="flex items-center gap-2">
+          {confirmReset ? (
+            <div className="inline-flex items-center gap-1.5 rounded border border-rose-500/70 bg-rose-50 dark:bg-rose-950/70 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:text-rose-200">
+              <span>Reset all {activeQsos.length} QSOs?</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearCurrentLog();
+                  setConfirmReset(false);
+                }}
+                className="rounded bg-rose-600 hover:bg-rose-500 text-white px-2 py-0.5 text-[10px] font-bold"
+              >
+                Yes, Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="rounded hover:bg-slate-200 dark:hover:bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-slate-400"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={activeQsos.length === 0}
+              onClick={() => setConfirmReset(true)}
+              title={
+                activeQsos.length === 0
+                  ? 'Log is already empty'
+                  : `Reset / clear all ${activeQsos.length} QSOs in active session`
+              }
+              className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-rose-400 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-40 disabled:pointer-events-none transition"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>Reset Log</span>
+            </button>
+          )}
+
           {lastDeletedQsoId && (
             <button
               type="button"

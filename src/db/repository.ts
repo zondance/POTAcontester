@@ -14,9 +14,14 @@ export interface LogRepository {
     session: ActivationSession;
     contest: ContestDefinition;
     contests: ContestDefinition[];
+    sessions: ActivationSession[];
   }>;
   getSession(sessionId: string): Promise<ActivationSession | undefined>;
+  listSessions(): Promise<ActivationSession[]>;
   saveSession(session: ActivationSession): Promise<void>;
+  createSession(template?: Partial<ActivationSession>): Promise<ActivationSession>;
+  deleteSession(sessionId: string): Promise<void>;
+  clearSessionQsos(sessionId: string): Promise<number>;
   getContest(contestId: string): Promise<ContestDefinition | undefined>;
   listContests(): Promise<ContestDefinition[]>;
   saveContest(contest: ContestDefinition): Promise<void>;
@@ -125,16 +130,73 @@ export const dexieLogRepository: LogRepository = {
       await db.sessions.put(session);
     }
 
-    return { session, contest: sessionContest, contests };
+    const sessions = await db.sessions.orderBy('updatedAtUtc').reverse().toArray();
+    return { session, contest: sessionContest, contests, sessions };
   },
 
   async getSession(sessionId) {
     return db.sessions.get(sessionId);
   },
 
+  async listSessions() {
+    return db.sessions.orderBy('updatedAtUtc').reverse().toArray();
+  },
+
   async saveSession(session) {
     const updated = { ...session, updatedAtUtc: new Date().toISOString() };
     await db.sessions.put(updated);
+  },
+
+  async createSession(template) {
+    const now = new Date().toISOString();
+    const contestId = template?.contestId ?? WA_SALMON_RUN.id;
+    const newSession: ActivationSession = {
+      id: crypto.randomUUID(),
+      name: template?.name ?? `Activation — ${new Date().toISOString().slice(0, 10)}`,
+      createdAtUtc: now,
+      updatedAtUtc: now,
+      stationCallsign: template?.stationCallsign ?? 'N7URH',
+      operatorCallsign: template?.operatorCallsign ?? 'N7URH',
+      myGrid: template?.myGrid ?? 'CN87tq',
+      myState: template?.myState ?? 'WA',
+      myCountyExchanges: template?.myCountyExchanges ?? ['KING'],
+      activeMyParks: template?.activeMyParks ?? [
+        { ref: 'US-0001', name: 'Mount Rainier National Park' },
+      ],
+      contestId,
+      operatorLocationType: template?.operatorLocationType ?? 'IN_STATE',
+      rolloverOverride: template?.rolloverOverride ?? 'AUTO',
+      cabrilloMeta: template?.cabrilloMeta ?? {
+        categoryOperator: 'SINGLE-OP',
+        categoryAssisted: 'NON-ASSISTED',
+        categoryBand: 'ALL',
+        categoryPower: 'LOW',
+        categoryMode: 'MIXED',
+        categoryStation: 'PORTABLE',
+        name: 'N7URH Operator',
+        soapbox: 'Logged with POTAcontester — Contest + Multi-Park POTA',
+      },
+    };
+    await db.sessions.put(newSession);
+    await db.settings.put({ key: 'activeSessionId', value: newSession.id });
+    return newSession;
+  },
+
+  async deleteSession(sessionId) {
+    await db.transaction('rw', [db.sessions, db.qsos, db.settings], async () => {
+      const qsos = await db.qsos.where('sessionId').equals(sessionId).toArray();
+      await db.qsos.bulkDelete(qsos.map((q) => q.id));
+      await db.sessions.delete(sessionId);
+    });
+  },
+
+  async clearSessionQsos(sessionId) {
+    return db.transaction('rw', db.qsos, async () => {
+      const qsos = await db.qsos.where('sessionId').equals(sessionId).toArray();
+      const ids = qsos.map((q) => q.id);
+      await db.qsos.bulkDelete(ids);
+      return ids.length;
+    });
   },
 
   async getContest(contestId) {
